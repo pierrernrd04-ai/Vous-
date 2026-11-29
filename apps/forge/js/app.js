@@ -38,6 +38,7 @@
     dl: 'M12 3v12M7 10l5 5 5-5M5 21h14', ul: 'M12 21V9M7 14l5-5 5 5M5 3h14', refresh: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
     heart: 'M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
     edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+    watch: 'M8.5 6V3h7v3M8.5 18v3h7v-3M7.5 6h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 9.5V12l1.6 1.2',
   };
   const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24"${n === 'play' ? ' style="fill:currentColor;stroke:none"' : ''}><path d="${IP[n]}"/></svg>`;
 
@@ -51,11 +52,12 @@
     v: 1,
     profile: { name: '', sex: 'h', age: 30, height: 178, weight: 80, goal: 74, deficit: 500, stepsGoal: 10000, rest: 30, voice: true, sound: true, stride: 0, start: dk(), onb: false },
     days: {}, weights: [], custom: [], mine: [], done: {}, test: {},
+    watch: { rem: {}, live: true, end: true, push: false, mifit: false, faceAt: null, synced: 0, design: { clock: 'top', a: 'defi', b: 'seance', full: false, accent: 'volt', bg: 'aura' } },
   });
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (s && s.v) { const d = DEF(); return Object.assign(d, s, { profile: Object.assign(d.profile, s.profile || {}) }); }
+      if (s && s.v) { const d = DEF(); const w = Object.assign(d.watch, s.watch || {}); w.design = Object.assign(DEF().watch.design, (s.watch || {}).design || {}); return Object.assign(d, s, { profile: Object.assign(d.profile, s.profile || {}), watch: w }); }
     } catch (e) { /* stockage indisponible */ }
     return DEF();
   }
@@ -249,7 +251,7 @@
     const heroEx = (dPlan.series.find((s) => ['pecs', 'epaules', 'bras', 'dos'].includes(EXM[s.ex].cat) && EXM[s.ex].pompe && s.fmt !== 'test') || {}).ex || 'pompe_classique';
     return `
     <header class="top"><div><div class="sub">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div><h1>${greet()}${name}</h1></div>
-      <button class="avatar" data-act="go" data-r="me" aria-label="Profil">${P().name ? esc(P().name[0].toUpperCase()) : ic('user', 's')}</button></header>
+      <div class="row" style="gap:8px"><button class="icbtn" data-act="go" data-r="watch" aria-label="Montre" style="border-radius:50%;width:42px;height:42px">${ic('watch', 's')}</button><button class="avatar" data-act="go" data-r="me" aria-label="Profil">${P().name ? esc(P().name[0].toUpperCase()) : ic('user', 's')}</button></div></header>
     <div class="stg">
       <section class="card hero" style="--i:0">
         <div class="fig-wrap"><div data-fig="${heroEx}" data-label="0" style="aspect-ratio:16/11"></div></div>
@@ -267,7 +269,12 @@
         <button class="ring" data-act="water">${ring(water / t.water, 'var(--cyan)', 60, 7, ic('drop'))}<div><b>${fmtN(water / 1000, 1)} L</b><span>Eau</span></div></button>
       </div>
       <div class="sp"></div>
-      <section class="card" style="--i:2">
+      <button class="card wcard" data-act="go" data-r="watch" style="--i:2">
+        <div class="wmini"><canvas id="homeFace" width="432" height="514"></canvas></div>
+        <div style="flex:1;min-width:0;text-align:left"><div class="tiny" style="color:var(--volt);font-weight:800;letter-spacing:.06em">REDMI WATCH 6</div><b>Cadran, rappels et notifications</b>
+          <div class="small muted">${(() => { const n = reminderList().filter((r) => r.on).length, nx = todayReminders()[0]; return `${n} rappels actifs${nx ? ` · prochain à ${nx.hm} : ${esc(nx.n)}` : ''}`; })()}</div></div>${ic('chr', 's')}
+      </button>
+      <section class="card" style="--i:3">
         <div class="row sb" style="margin-bottom:14px"><h2>Bilan énergétique</h2>${hasFood ? `<span class="tag ${b.bal <= 0 ? 'volt' : 'fire'}">${b.bal <= 0 ? 'Déficit' : 'Surplus'}</span>` : '<span class="tag">Repas à saisir</span>'}</div>
         <div class="bal"><div><b class="num" data-count="${Math.round(b.inK)}">0</b><span>Apports</span></div><i>−</i><div><b class="num" data-count="${Math.round(b.spent)}">0</b><span>Dépense</span></div><i>=</i><div><b class="num" style="color:${!hasFood ? 'var(--dim)' : b.bal <= 0 ? 'var(--volt)' : 'var(--fire)'}">${hasFood ? (b.bal > 0 ? '+' : '') + fmtN(b.bal) : '—'}</b><span>Bilan</span></div></div>
         <hr class="sep"><div class="row sb small"><span class="muted">Séance (${fmtN(w.sec / 60)} min)</span><b>${fmtN(w.kc)} kcal</b></div>
@@ -288,6 +295,7 @@
       </div>
     </div>`;
   };
+  PAGES.home.after = () => { const cv = $('#homeFace'); if (cv) window.ForgeWatch.render(cv, S.watch.design, faceData(), { ghost: true }).catch(() => {}); };
   ACT.go = (el) => { location.hash = '#' + el.dataset.r; };
   ACT.water = () => { const d = day(); d.water = (d.water || 0) + 250; save(); toast(`+250 ml · ${fmtN(d.water / 1000, 2)} L aujourd'hui`, 'drop'); refresh(); };
   ACT.restart = async () => { if (await confirmBox('Nouveau défi', 'Le défi de 21 jours recommence aujourd\'hui. Ton historique est conservé.', 'Recommencer')) { P().start = dk(); S.done = {}; save(); refresh(); toast('Nouveau défi lancé. Jour 1 !', 'bolt'); } };
@@ -832,7 +840,7 @@
       const r = new FileReader();
       r.onload = async () => {
         try { const d = JSON.parse(r.result); if (!d || !d.v || !d.profile) throw new Error('format');
-          if (await confirmBox('Importer', 'Remplacer les données actuelles par cette sauvegarde ?', 'Importer')) { const def = DEF(); S = Object.assign(def, d, { profile: Object.assign(def.profile, d.profile) }); save(); refresh(); toast('Données importées', 'check'); }
+          if (await confirmBox('Importer', 'Remplacer les données actuelles par cette sauvegarde ?', 'Importer')) { const def = DEF(); S = Object.assign(def, d, { profile: Object.assign(def.profile, d.profile), watch: Object.assign(def.watch, d.watch || {}) }); save(); refresh(); toast('Données importées', 'check'); }
         } catch (e) { toast('Fichier invalide', 'info'); }
       };
       r.readAsText(f);
@@ -909,6 +917,7 @@
     plMainSeries(); plHeader(); startSeg();
     const e = EXM[PL.q[i].ex];
     setTimeout(() => speak(`Série ${i + 1} sur ${PL.q.length}. ${e.n}.`), i === (PL.opt.startAt || 0) ? 1600 : 50);
+    if (S.watch.live) watchNotify(`Série ${i + 1}/${PL.q.length} · ${e.n}`, `${PG.FORMATS[PL.q[i].fmt].n} · ${PL.q[i].fmt === 'test' ? 'max de pompes' : 'objectif ' + e.rx}`, { tag: 'forge-live', url: '#home' });
   }
   function startSeg() {
     const segs = PG.FORMATS[PL.q[PL.i].fmt].seg, s = segs[PL.seg];
@@ -999,6 +1008,7 @@
       <div class="card" style="margin-top:14px;background:var(--s1)"><h3 style="text-align:left">Muscles travaillés</h3>${window.ForgeBody.svg({ p: mp, s: ms })}</div>
       <button class="btn pri full" data-pl="close">Terminer</button><div class="sp"></div></div>`;
     speak(`Séance terminée. ${n} séries, ${Math.round(kc)} calories. Bravo !`);
+    if (S.watch.end) watchNotify('Séance terminée 🏆', `${n} séries · ${min} min · ${fmtN(kc)} kcal. ${pick(PG.END_CHEERS)}`, { tag: 'forge-live', url: '#home' });
     beep(784, 0.15); setTimeout(() => beep(1046, 0.3), 160);
     confetti();
   }
@@ -1090,6 +1100,279 @@
     });
   }
 
+  // ───────────── MONTRE (REDMI Watch 6) ─────────────
+  const FW = window.ForgeWatch, RM = window.ForgeReminders;
+  const API = location.hostname === 'forge-coach-21j.netlify.app' ? '' : 'https://forge-coach-21j.netlify.app';
+  const WS = () => S.watch;
+  const nearestDayN = (k) => daysBetween(P().start, k) + 1;
+  function remText(id) {
+    const t = targets();
+    const pdj = (foodById('skyr').v.kc * 130 + foodById('belvita').v.kc * 25) / 100;
+    switch (id) {
+      case 'seance': return ['FORGE · Séance du jour', '20 séries de 3 min : pompes, dos et abdos. Lance-la depuis FORGE.'];
+      case 'vacuum': return ['Vacuum du matin', '5 × 20 s à jeun : expire tout, rentre le nombril vers la colonne.'];
+      case 'pdj': return ['Petit-déjeuner', `Skyr 130 g + 2 belVita ≈ ${fmtN(pdj)} kcal. Note-le en un geste dans FORGE.`];
+      case 'eau': return ['Hydratation 💧', `Un grand verre d'eau (250 ml). Objectif : ${fmtN(t.water / 1000, 1)} L aujourd'hui.`];
+      case 'marche': return ['Pause marche', `5 min à 6,5 km/h ≈ ${fmtN(6500 / 60 * 5 / stride() / 10) * 10} pas et ${fmtN(stepsInfo(6500 / 60 * 5 / stride()).kcal)} kcal.`];
+      case 'dej': return ['Déjeuner', 'Moitié légumes, une portion de protéines. Pense à noter ton repas.'];
+      case 'diner': return ['Dîner', 'Léger et protéiné. Doucement sur le sel : sauce soja et jambon.'];
+      case 'bilan': return ['Bilan du soir', `20 séries et ${fmtN(P().stepsGoal)} pas : c'est fait ? Ouvre FORGE pour voir ton bilan.`];
+      case 'dodo': return ['Coucher dans 15 min', '7 à 9 h de sommeil : c\'est la nuit que le gras fond et que le muscle se construit.'];
+      case 'pesee': return ['Pesée du lundi', 'À jeun, après les toilettes. Note aussi ton tour de taille dans FORGE.'];
+      case 'cadran': return ['Ton cadran du jour', 'Ouvre FORGE › Montre pour mettre ta REDMI Watch à jour.'];
+      default: return ['FORGE', ''];
+    }
+  }
+  /** Liste complète des rappels (catalogue + réglages de l'utilisateur + messages du jour). */
+  function reminderList() {
+    return FW.CATALOG.map((c) => {
+      const u = WS().rem[c.id] || {};
+      const [title, body] = remText(c.id);
+      const r = { id: c.id, on: u.on != null ? u.on : c.on, title, body, url: c.url };
+      if (c.every) Object.assign(r, { every: u.every || c.every, from: u.from || c.from, to: u.to || c.to }); else r.at = u.at || c.at;
+      if (c.days) r.days = c.days;
+      if (c.id === 'seance') {
+        r.dates = {};
+        for (let i = 0; i < 21; i++) {
+          const d = addDays(P().start, i), n = i + 1;
+          if (d < dk()) continue;
+          const p = PG.day(n), kc = p.series.reduce((a, s) => a + kcal3(EXM[s.ex]), 0);
+          const top = [...new Set(p.series.filter((s) => s.slot !== 'Échauffement').map((s) => EXM[s.ex].n))].slice(0, 3).join(', ');
+          r.dates[d] = { title: `J${n}/21 · ${p.t.n}`, body: `20 × 3 min · ≈ ${fmtN(kc)} kcal · ${top}. On y va !` };
+        }
+      }
+      return r;
+    });
+  }
+  const prefsPayload = () => ({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris', reminders: reminderList() });
+  function todayReminders() {
+    const now = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`, wd = new Date().getDay(), out = [];
+    for (const r of reminderList()) {
+      if (!r.on || (r.days && !r.days.includes(wd))) continue;
+      for (const hm of RM.slots(r)) if (hm > now) out.push({ hm, n: FW.CATALOG.find((c) => c.id === r.id).n });
+    }
+    return out.sort((a, b) => (a.hm < b.hm ? -1 : 1));
+  }
+  function faceData() {
+    const k = dk(), cd = Math.min(challengeDay(), 21), p = PG.day(cd), t = targets(), ft = foodTotals(k), n = stepsOf(k), si = stepsInfo(n), w = workoutOf(k);
+    const heroId = (p.series.find((s) => ['pecs', 'epaules', 'bras', 'dos'].includes(EXM[s.ex].cat) && EXM[s.ex].pompe && s.fmt !== 'test') || { ex: 'pompe_classique' }).ex, he = EXM[heroId];
+    const st = window.ForgeAnim.staticSVG(heroId, exMus(he), 0.12);
+    const ws = S.weights.slice().sort((a, b) => (a.d < b.d ? -1 : 1)), last = ws[ws.length - 1];
+    return {
+      dateLabel: new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase(),
+      day: { n: cd, today: challengeDay(), title: p.t.n, phase: p.phase.n, kcal: p.series.reduce((a, s) => a + kcal3(EXM[s.ex]), 0), steps: p.steps },
+      series: p.series.map((s) => ({ n: EXM[s.ex].n, k: kcal3(EXM[s.ex]) })),
+      cal: { done: Object.keys(S.done).map(Number), types: PG.SCHEDULE },
+      rings: { series: { v: w.n, g: 20, txt: `${w.n}/20` }, steps: { v: n, g: P().stepsGoal, txt: n >= 1000 ? fmtN(n / 1000, 1) + 'k' : String(n) }, kcal: { v: ft.kc, g: t.kc, txt: fmtN(ft.kc) }, water: { v: peek(k).water || 0, g: t.water, txt: fmtN((peek(k).water || 0) / 1000, 1) + ' L' } },
+      food: { kc: ft.kc, target: t.kc, p: ft.p, g: ft.g, l: ft.l, tp: t.p, tg: t.g, tl: t.l },
+      steps: { n, goal: P().stepsGoal, km: si.km, min: si.min, kcal: si.kcal },
+      hero: { n: he.n, k: kcal3(he), m: musNames(he.m.p).slice(0, 2).join(', ') }, heroSvg: st.svg, heroRatio: st.ratio,
+      progress: { kg: last ? last.kg : P().weight, start: ws.length ? ws[0].kg : P().weight, goal: P().goal, adonis: last && last.shoulders && last.waist ? last.shoulders / last.waist : null },
+      reminders: todayReminders(),
+      quote: PG.CHEERS[(daysBetween('2026-01-01', k) * 7) % PG.CHEERS.length],
+    };
+  }
+  async function watchNotify(title, body, o = {}) { return FW.notify(title, body, o); }
+
+  // Service push (rappels app fermée)
+  const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const u8 = (b64) => { const p = '='.repeat((4 - (b64.length % 4)) % 4), raw = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...raw].map((ch) => ch.charCodeAt(0))); };
+  async function api(path, body, ms = 6000) {
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tm = setTimeout(() => ctl && ctl.abort(), ms);
+    try {
+      const r = await fetch(API + '/api/' + path, Object.assign(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}, ctl ? { signal: ctl.signal } : {}));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(tm); }
+  }
+  async function checkServer() { try { UI.server = await api('status', null, 4000); } catch (e) { UI.server = { ok: false, down: true }; } return UI.server; }
+  async function pushOn() {
+    if (!FW.pushCapable()) throw new Error(FW.isIOS() && !FW.standalone() ? 'install' : 'unsupported');
+    if (Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted') throw new Error('denied');
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await api('vapid');
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(publicKey) });
+    await api('subscribe', { subscription: sub.toJSON(), prefs: prefsPayload() });
+    WS().push = true; WS().synced = Date.now(); save();
+  }
+  async function pushOff() {
+    try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (sub) { await api('unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (e) { /* */ }
+    WS().push = false; save();
+  }
+  let syncT = 0;
+  function pushSync(delay = 800) {
+    if (!WS().push || !FW.pushCapable()) return;
+    clearTimeout(syncT);
+    syncT = setTimeout(async () => {
+      try {
+        const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+        if (!sub) { WS().push = false; save(); return; }
+        await api('subscribe', { subscription: sub.toJSON(), prefs: prefsPayload() });
+        WS().synced = Date.now(); save();
+      } catch (e) { /* hors ligne : nouvel essai au prochain lancement */ }
+    }, delay);
+  }
+  function openCalendar() {
+    const payload = { tz: prefsPayload().tz, start: dk(), days: 21, reminders: reminderList() };
+    if (UI.server && UI.server.ok !== undefined && !UI.server.down) { location.href = `${API || location.origin}/api/ics?p=${b64u(JSON.stringify(payload))}`; return; }
+    const blob = new Blob([RM.ics(payload.reminders, payload.start, 21)], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'forge-rappels.ics'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    openSheet({ title: 'Rappels dans le calendrier', body: `<p>Le fichier <b>forge-rappels.ics</b> contient ${RM.events(payload.reminders, payload.start, 21).length} rappels sur 21 jours, chacun avec une alerte.</p><ol class="steps"><li>Ouvre le fichier puis touche <b>Ajouter tout</b> (Calendrier iPhone).</li><li>Dans Mi Fitness › Notifications et appels, active les notifications du <b>Calendrier</b>.</li><li>Chaque alerte vibrera sur ta REDMI Watch 6.</li></ol><p class="small muted">Si rien ne s'ouvre, partage le fichier depuis Fichiers › Téléchargements vers Calendrier.</p>` });
+  }
+
+  // Page
+  const WIDGET_N = Object.fromEntries(FW.WIDGETS.map((w) => [w.id, w.n]));
+  function watchStatus() {
+    const perm = FW.canNotify() ? Notification.permission : 'unsupported';
+    const nOn = reminderList().filter((r) => r.on).length;
+    return { perm, nOn, installed: FW.standalone(), push: WS().push };
+  }
+  PAGES.watch = () => {
+    const st = watchStatus(), d = WS().design, srv = UI.server;
+    const stepRow = (ok, n, title, body, act) => `<div class="wstep ${ok ? 'ok' : ''}"><span class="n">${ok ? ic('check', 'xs') : n}</span><div class="tx"><b>${title}</b><div class="small muted">${body}</div>${act || ''}</div></div>`;
+    const seg = (key, opts) => `<div class="seg" data-wseg="${key}">${opts.map((o) => `<button class="${String(d[key]) === String(o.id) ? 'on' : ''}" data-v="${o.id}">${esc(o.n)}</button>`).join('')}</div>`;
+    const wchips = (slot) => `<div class="chips" data-wslot="${slot}">${FW.WIDGETS.map((w) => `<button class="chip ${d[slot] === w.id ? 'on' : ''}" data-v="${w.id}">${esc(w.n)}</button>`).join('')}</div>`;
+    const faceAgo = WS().faceAt ? Math.round((Date.now() - WS().faceAt) / 36e5) : null;
+    return `<header class="top"><div><div class="sub">Montre connectée</div><h1>${FW.DEVICE.name}</h1></div><span class="tag">${FW.DEVICE.w} × ${FW.DEVICE.h}</span></header>
+    <div class="stg">
+      <section class="card watchhero" style="--i:0">
+        <div class="watchdev"><span class="crown"></span><div class="scr"><canvas id="wPrev" width="${FW.W}" height="${FW.H}"></canvas></div></div>
+        <div class="wstat">
+          <div class="row"><span class="dot ${st.perm === 'granted' ? 'on' : ''}"></span><span><b>Notifications</b><br><span class="small muted">${st.perm === 'granted' ? 'Autorisées' : st.perm === 'denied' ? 'Refusées (Réglages iPhone)' : st.perm === 'unsupported' ? 'Non disponibles ici' : 'À autoriser'}</span></span></div>
+          <div class="row"><span class="dot ${st.nOn ? 'on' : ''}"></span><span><b>${st.nOn} rappels actifs</b><br><span class="small muted">${st.push ? 'Push, même app fermée' : 'Calendrier ou push'}</span></span></div>
+          <div class="row"><span class="dot ${faceAgo != null && faceAgo < 24 ? 'on' : ''}"></span><span><b>Cadran</b><br><span class="small muted">${faceAgo == null ? 'Pas encore créé' : faceAgo < 1 ? 'Créé à l\'instant' : `Créé il y a ${faceAgo} h`}</span></span></div>
+          <button class="btn sm pri" data-act="wTest">${ic('bolt', 'xs')} Tester sur la montre</button>
+        </div>
+      </section>
+
+      <section class="card" style="--i:1"><h2>Connexion en 3 étapes</h2><p class="small muted" style="margin:2px 0 12px">Ta montre affiche les notifications de l'iPhone grâce à Mi Fitness. FORGE s'en sert pour lui parler.</p>
+        ${stepRow(st.installed, 1, 'Installer FORGE sur l\'écran d\'accueil', 'Safari › Partager › Sur l\'écran d\'accueil. Sur iPhone, les notifications web ne marchent que depuis l\'icône.')}
+        ${stepRow(st.perm === 'granted', 2, 'Autoriser les notifications', 'FORGE pourra envoyer rappels et annonces de séries.', st.perm === 'granted' ? '' : `<button class="btn xs sec2" data-act="wPerm" style="margin-top:8px">Autoriser</button>`)}
+        ${stepRow(!!WS().mifit, 3, 'Activer FORGE dans Mi Fitness', 'Mi Fitness › Appareil › Notifications et appels › Notifications d\'applications : active FORGE (ou « Autres applications ») et Calendrier.', `<label class="row small" style="margin-top:8px;gap:8px"><input type="checkbox" id="wMifit" style="width:auto" ${WS().mifit ? 'checked' : ''}> C'est fait</label>`)}
+      </section>
+
+      <section class="card" style="--i:2"><div class="row sb"><h2>Studio de cadrans</h2><span class="tag volt">Widgets</span></div>
+        <p class="small muted" style="margin:2px 0 12px">Compose ton cadran avec les widgets FORGE, à la résolution exacte de la montre. L'image se pose sur le cadran « Personnalisé » de Mi Fitness, qui dessine l'heure par-dessus.</p>
+        <div class="chips" id="wPresets">${FW.PRESETS.map((p) => `<button class="chip" data-p="${p.id}">${esc(p.n)}</button>`).join('')}</div>
+        <div class="col" style="gap:12px;margin-top:12px">
+          <div><div class="lab">Zone de l'heure</div>${seg('clock', FW.CLOCKS)}</div>
+          <div><div class="lab">Disposition</div>${seg('full', [{ id: false, n: '2 widgets' }, { id: true, n: '1 grand widget' }])}</div>
+          <div><div class="lab">${d.full ? 'Widget' : 'Widget du haut'} · ${esc(WIDGET_N[d.a])}</div>${wchips('a')}</div>
+          ${d.full ? '' : `<div><div class="lab">Widget du bas · ${esc(WIDGET_N[d.b])}</div>${wchips('b')}</div>`}
+          <div><div class="lab">Couleur</div><div class="swatches" data-wseg="accent">${FW.ACCENTS.map((a) => `<button class="${d.accent === a.id ? 'on' : ''}" data-v="${a.id}" style="--c:${a.c}" aria-label="${esc(a.n)}"></button>`).join('')}</div></div>
+          <div><div class="lab">Fond</div>${seg('bg', FW.BGS)}</div>
+        </div>
+        <div class="sp"></div>
+        <div class="row"><button class="btn sec2" data-act="wGuide" style="flex:none">${ic('info', 's')}</button><button class="btn pri full" data-act="wExport">${ic('dl', 's')} Enregistrer pour la montre</button></div>
+        <p class="tiny dim" style="margin:10px 0 0">Les chiffres sont ceux du moment où tu crées l'image : régénère ton cadran chaque matin (rappel « Cadran du jour »).</p>
+      </section>
+
+      <section class="card" style="--i:3"><div class="row sb"><h2>Rappels sur la montre</h2><span class="tag">${st.nOn} actifs</span></div>
+        <div class="deliv">
+          <div class="dv"><div><b>${ic('bolt', 'xs')} Push · même app fermée</b><div class="tiny muted">${!FW.pushCapable() ? (FW.isIOS() && !st.installed ? 'Installe d\'abord FORGE sur l\'écran d\'accueil' : 'Non disponible dans ce navigateur') : srv && srv.down ? 'Serveur de rappels pas encore en ligne' : st.push ? `Actif · synchronisé${WS().synced ? ' ' + new Date(WS().synced).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}` : 'Envoie chaque rappel à l\'heure pile'}</div></div>
+            <label class="switch"><input type="checkbox" id="wPush" ${st.push ? 'checked' : ''} ${FW.pushCapable() ? '' : 'disabled'}><span></span></label></div>
+          <div class="dv"><div><b>${ic('cal', 'xs')} Calendrier iPhone</b><div class="tiny muted">Sans serveur : 21 jours de rappels avec alerte</div></div><button class="btn xs sec2" data-act="wCal">Ajouter</button></div>
+        </div>
+        <div class="rlist">${reminderList().map((r) => { const c = FW.CATALOG.find((x) => x.id === r.id); return `<div class="rem ${r.on ? '' : 'off'}">
+          <span class="ri">${ic(c.ic, 's')}</span>
+          <div class="tx"><b>${esc(c.n)}</b><div class="tiny muted">${r.id === 'seance' ? 'Message du jour du défi (J1 à J21)' : esc(r.body)}</div></div>
+          <label class="switch"><input type="checkbox" data-rem="${r.id}" data-k="on" ${r.on ? 'checked' : ''}><span></span></label>
+          <div class="ctl">${r.every ? `<span class="tiny muted">Toutes les</span><select data-rem="${r.id}" data-k="every" aria-label="Fréquence">${[1, 1.5, 2, 3, 4].map((v) => `<option value="${v}" ${+r.every === v ? 'selected' : ''}>${fmtN(v, 1)} h</option>`).join('')}</select><span class="tiny muted">${r.from}–${r.to}</span>` : `<span class="tiny muted">${r.days ? 'Lundi à' : 'Chaque jour à'}</span><input type="time" data-rem="${r.id}" data-k="at" value="${r.at}" aria-label="Heure">`}
+            <button class="btn xs sec2" data-act="wTry" data-id="${r.id}">${ic('play', 'xs')} Essayer</button></div></div>`; }).join('')}</div>
+      </section>
+
+      <section class="card" style="--i:4"><h2>Pendant la séance</h2>
+        <div class="row sb" style="padding:10px 0;border-bottom:1px solid var(--line)"><div><b class="small">Annoncer chaque série sur la montre</b><div class="tiny muted">« Série 6/20 · Pompe diamant » vibre au poignet</div></div><label class="switch"><input type="checkbox" id="wLive" ${WS().live ? 'checked' : ''}><span></span></label></div>
+        <div class="row sb" style="padding:10px 0"><div><b class="small">Bilan de fin de séance</b><div class="tiny muted">Séries, durée et calories envoyées à la montre</div></div><label class="switch"><input type="checkbox" id="wEnd" ${WS().end ? 'checked' : ''}><span></span></label></div>
+      </section>
+
+      <details class="fold" style="--i:5"><summary>Et une vraie app installée sur la montre ? ${ic('chd', 's')}</summary><div class="in">
+        <p>La REDMI Watch 6 tourne sous HyperOS 3 (Xiaomi Vela). Xiaomi n'autorise l'installation d'apps tierces qu'aux partenaires sous contrat : le menu d'installation de Mi Fitness est réservé aux développeurs approuvés, et la liaison montre ↔ téléphone exige une app Android signée avec le même certificat. Rien de tout ça n'est possible depuis un iPhone aujourd'hui.</p>
+        <p>FORGE passe donc par les deux portes ouvertes : les <b>notifications</b> (relayées par Mi Fitness, même app fermée grâce au push) et le <b>cadran personnalisé</b> (tes widgets en image, posés par Mi Fitness).</p>
+        <p class="small muted">Si Xiaomi ouvre son kit aux développeurs indépendants, le programme et les données de FORGE sont prêts à être portés sur une app montre.</p>
+      </div></details>
+    </div>`;
+  };
+  PAGES.watch.after = () => {
+    const prev = $('#wPrev');
+    const draw = () => FW.render(prev, WS().design, faceData(), { ghost: true }).catch(() => {});
+    draw();
+    const setD = (k, v) => { WS().design[k] = v; save(); refresh(); };
+    $$('[data-wseg]').forEach((g) => g.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; const k = g.dataset.wseg, v = b.dataset.v; setD(k, k === 'full' ? v === 'true' : v); }));
+    $$('[data-wslot]').forEach((g) => g.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) setD(g.dataset.wslot, b.dataset.v); }));
+    $('#wPresets').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; const p = FW.PRESETS.find((x) => x.id === b.dataset.p); Object.assign(WS().design, { clock: p.clock, a: p.a, b: p.b, full: p.full, accent: p.accent, bg: p.bg }); save(); refresh(); toast(`Modèle « ${p.n} » appliqué`, 'spark'); });
+    $$('[data-rem]').forEach((el) => el.addEventListener('change', () => {
+      const id = el.dataset.rem, k = el.dataset.k, u = (WS().rem[id] = WS().rem[id] || {});
+      u[k] = k === 'on' ? el.checked : k === 'every' ? +el.value : el.value;
+      save(); pushSync(); if (k === 'on') refresh();
+    }));
+    const mi = $('#wMifit'); if (mi) mi.addEventListener('change', () => { WS().mifit = mi.checked; save(); refresh(); });
+    $('#wLive').addEventListener('change', (e) => { WS().live = e.target.checked; save(); });
+    $('#wEnd').addEventListener('change', (e) => { WS().end = e.target.checked; save(); });
+    $('#wPush').addEventListener('change', async (e) => {
+      const on = e.target.checked;
+      try {
+        if (on) { await pushOn(); toast('Rappels push activés : ta montre les recevra à l\'heure', 'bolt'); await api('test', { endpoint: (await (await navigator.serviceWorker.ready).pushManager.getSubscription()).endpoint }).catch(() => {}); }
+        else { await pushOff(); toast('Rappels push désactivés', 'mute'); }
+      } catch (err) {
+        e.target.checked = false; WS().push = false; save();
+        const m = String(err && err.message);
+        toast(m === 'install' ? 'Installe FORGE sur l\'écran d\'accueil puis réessaie' : m === 'denied' ? 'Notifications refusées : Réglages › FORGE' : 'Serveur de rappels injoignable : utilise le calendrier', 'info');
+      }
+      refresh();
+    });
+    if (!UI.server) checkServer().then(() => { if (route() === 'watch') refresh(); });
+  };
+  ACT.wPerm = async () => {
+    if (!FW.canNotify()) return toast('Notifications non disponibles ici. Installe FORGE sur l\'écran d\'accueil.', 'info');
+    if (FW.isIOS() && !FW.standalone()) return toast('Sur iPhone, installe d\'abord FORGE sur l\'écran d\'accueil', 'info');
+    const p = await Notification.requestPermission();
+    toast(p === 'granted' ? 'Notifications autorisées' : 'Notifications refusées', p === 'granted' ? 'check' : 'info');
+    refresh();
+  };
+  ACT.wTest = async () => {
+    const ok = await watchNotify('FORGE ⌚ Ta montre est connectée', `${FW.DEVICE.name} reçoit FORGE. Jour ${Math.min(challengeDay(), 21)}/21 : on lâche rien !`, { tag: 'test', url: '#watch' });
+    if (ok) toast('Notification envoyée : regarde ta montre', 'bolt');
+    else toast(FW.canNotify() ? 'Autorise d\'abord les notifications (étape 2)' : 'Notifications non disponibles ici : installe FORGE sur l\'écran d\'accueil', 'info');
+    if (WS().push) { try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) await api('test', { endpoint: sub.endpoint }); } catch (e) { /* */ } }
+  };
+  ACT.wTry = async (el) => {
+    const r = reminderList().find((x) => x.id === el.dataset.id);
+    const m = r.dates && r.dates[dk()] ? r.dates[dk()] : r;
+    const ok = await watchNotify(m.title, m.body, { tag: r.id, url: r.url });
+    toast(ok ? `« ${m.title} » envoyé à la montre` : 'Autorise les notifications pour essayer', ok ? 'bolt' : 'info');
+  };
+  ACT.wCal = () => openCalendar();
+  ACT.wGuide = () => openSheet({ title: 'Poser le cadran', body: `<ol class="steps">
+      <li>Touche <b>Enregistrer pour la montre</b>, puis <b>Enregistrer l'image</b> (Photos).</li>
+      <li>Ouvre <b>Mi Fitness</b> › Appareil › <b>Gérer les cadrans</b>.</li>
+      <li><b>En ligne</b> › <b>Tous</b> › <b>Personnalisé</b> : choisis le style dont l'heure est ${WS().design.clock === 'bottom' ? 'en bas' : 'en haut'}.</li>
+      <li><b>Modifier</b> › <b>Ajouter une photo</b> › choisis l'image FORGE, ajuste le cadrage.</li>
+      <li>Touche <b>Appliquer</b> : ton cadran FORGE s'affiche sur la REDMI Watch 6.</li></ol>
+      <div class="coach" style="margin-top:14px">${ic('spark')}<div class="small">Fond <b>Noir AMOLED</b> = autonomie maximale. Pour garder les chiffres à jour, active le rappel « Cadran du jour » et recrée l'image chaque matin (30 secondes).</div></div>
+      <p class="tiny dim" style="margin-top:12px">Image ${FW.W} × ${FW.H} px, la définition exacte de l'écran 2,07" (324 ppp). Mi Fitness limite le nombre de cadrans stockés : supprime les anciens si l'ajout échoue.</p>` });
+  ACT.wExport = async () => {
+    const cv = document.createElement('canvas');
+    await FW.render(cv, WS().design, faceData(), { ghost: false });
+    const blob = await FW.toBlob(cv);
+    if (!blob) return toast('Impossible de créer l\'image', 'info');
+    WS().faceAt = Date.now(); save();
+    const file = new File([blob], `forge-cadran-${dk()}.png`, { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Cadran FORGE' }); toast('Choisis « Enregistrer l\'image », puis pose-la dans Mi Fitness', 'check'); refresh(); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const url = URL.createObjectURL(blob);
+    openSheet({ title: 'Ton cadran', body: `<p class="small muted" style="margin-top:0">Appui long sur l'image › <b>Ajouter à Photos</b>. Ensuite : Mi Fitness › Gérer les cadrans › Personnalisé.</p>
+      <div style="display:grid;place-items:center"><img src="${url}" alt="Cadran FORGE ${FW.W} × ${FW.H}" style="width:min(78%,300px);border-radius:22%;border:6px solid #1c2027"></div>
+      <div class="sp"></div><a class="btn sec2 full" href="${url}" download="forge-cadran-${dk()}.png">${ic('dl', 's')} Télécharger le PNG</a>`, onClose: () => setTimeout(() => URL.revokeObjectURL(url), 1000) });
+    refresh();
+  };
+
+
   // ───────────── Démarrage ─────────────
   render();
   if (!P().onb) showOnboarding();
@@ -1097,5 +1380,8 @@
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   window.addEventListener('focus', () => { if (!PL && !sheetStack.length && dk() !== (window.__lastDay || dk())) render(true); window.__lastDay = dk(); });
+  // les messages du défi changent chaque jour : on resynchronise les rappels push au lancement
+  if (S.watch.push && Date.now() - (S.watch.synced || 0) > 6 * 36e5) pushSync(2500);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.open) location.hash = e.data.open; });
   window.__lastDay = dk();
 })();

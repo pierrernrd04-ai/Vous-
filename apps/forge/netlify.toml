@@ -1,7 +1,12 @@
-# Site statique : aucune compilation, le dossier est publié tel quel.
+# FORGE sur Netlify : l'app (dist/) + le service de rappels push vers la montre (server/functions).
+# Base directory du site Netlify : apps/forge
 [build]
-  publish = "."
-  command = "echo 'Site statique, aucune compilation'"
+  command = "npm run build"
+  publish = "dist"
+
+[functions]
+  directory = "server/functions"
+  node_bundler = "esbuild"
 
 [[headers]]
   for = "/sw.js"

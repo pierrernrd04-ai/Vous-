@@ -1062,7 +1062,37 @@
     destroy() { FIGS.delete(this); if (io) io.unobserve(this.svg); this.svg.remove(); }
   }
 
+  // Image fixe (SVG autonome, couleurs en ligne) d'une pose : sert aux cadrans de la montre.
+  function staticSVG(id, mus = {}, phase = 0.5, pal = {}) {
+    const def = getDef(id), C = Object.assign({ near: '#e6eaf0', near2: '#c4cad4', far: '#69717f', torso: '#cdd3dc', hot: '#ff5a36', hotD: '#b5442b', warm: '#ffa36a', warmD: '#8f6449' }, pal);
+    const J = Fig.prototype.pose.call({ def }, def.total * phase);
+    const P1 = new Set(mus.p || []), P2 = new Set(mus.s || []);
+    const lvl = (z) => { const ms = ZONE[z] || []; return ms.some((m) => P1.has(m)) ? 2 : ms.some((m) => P2.has(m)) ? 1 : 0; };
+    const col = (tone, L) => (L === 2 ? (tone === 'far' ? C.hotD : C.hot) : L === 1 ? (tone === 'far' ? C.warmD : C.warm) : C[tone] || C.near);
+    const order = def.view === 'front' ? (def.legsFront ? [...FRONT_BODY.slice(0, 2), ...FRONT_LEGS, ...FRONT_BODY.slice(2)] : [...FRONT_LEGS, ...FRONT_BODY]) : SIDE_ORDER;
+    let out = '';
+    for (const it of order) {
+      if (it[0] === 'l') {
+        const [, , a, b, w0, zone, tone] = it, A = J[a], B = J[b];
+        if (!A || !B) continue;
+        const isLeg = zone === 'th' || zone === 'sn';
+        const w = isLeg && def.view === 'front' ? w0 * (def.legW || 1) : w0;
+        out += `<line x1="${f1(A.x)}" y1="${f1(A.y)}" x2="${f1(B.x)}" y2="${f1(B.y)}" stroke="${col(isLeg && def.legTone ? def.legTone : tone, zone ? lvl(zone) : 0)}" stroke-width="${w}" stroke-linecap="round"/>`;
+      } else if (it[0] === 'p') {
+        const pts = it[2].map((k) => `${f1(J[k].x)},${f1(J[k].y)}`).join(' ');
+        out += `<polygon points="${pts}" fill="${col('torso', lvl(it[3]))}"/>`;
+      } else if (it[0] === 'c') {
+        const q = J[it[1]]; if (q) out += `<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${it[2]}" fill="${C.near}"/>`;
+      } else if (it[0] === 'j') {
+        const q = J[it[1]], L = lvl(it[3]); if (q) out += `<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${it[2]}" fill="${L ? col('near', L) : C.near}"/>`;
+      }
+    }
+    const B = def.box;
+    return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f1(B.x)} ${f1(B.y)} ${f1(B.w)} ${f1(B.h)}">${out}</svg>`, ratio: B.w / B.h };
+  }
+
   window.ForgeAnim = {
+    staticSVG,
     mount: (host, id, mus, opt) => new Fig(host, id, mus, opt),
     has: (id) => !!DEFS[id],
     ids: () => Object.keys(DEFS),
