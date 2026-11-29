@@ -52,7 +52,7 @@
     v: 1,
     profile: { name: '', sex: 'h', age: 30, height: 178, weight: 80, goal: 74, deficit: 500, stepsGoal: 10000, rest: 30, voice: true, sound: true, stride: 0, start: dk(), onb: false },
     days: {}, weights: [], custom: [], mine: [], done: {}, test: {},
-    watch: { rem: {}, live: true, end: true, push: false, mifit: false, faceAt: null, synced: 0, design: { clock: 'top', a: 'defi', b: 'seance', full: false, accent: 'volt', bg: 'aura' } },
+    watch: { rem: {}, live: true, end: true, push: false, mifit: false, faceAt: null, synced: 0, saved: [], design: { clock: 'top', a: 'defi', b: 'seance', full: false, accent: 'volt', bg: 'aura' } },
   });
   function load() {
     try {
@@ -1258,6 +1258,7 @@
       <section class="card" style="--i:2"><div class="row sb"><h2>Studio de cadrans</h2><span class="tag volt">Widgets</span></div>
         <p class="small muted" style="margin:2px 0 12px">Compose ton cadran avec les widgets FORGE, à la résolution exacte de la montre. L'image se pose sur le cadran « Personnalisé » de Mi Fitness, qui dessine l'heure par-dessus.</p>
         <div class="chips" id="wPresets">${FW.PRESETS.map((p) => `<button class="chip" data-p="${p.id}">${esc(p.n)}</button>`).join('')}</div>
+        ${(WS().saved || []).length ? `<div class="lab" style="margin-top:12px">Mes cadrans</div><div class="chips" id="wSaved">${WS().saved.map((x, i) => `<span class="chip" style="padding-right:4px"><button data-ap="${i}">${esc(x.n)}</button><button data-rm="${i}" aria-label="Supprimer" style="margin-left:6px;opacity:.6">${ic('x', 'xs')}</button></span>`).join('')}</div>` : ''}
         <div class="col" style="gap:12px;margin-top:12px">
           <div><div class="lab">Zone de l'heure</div>${seg('clock', FW.CLOCKS)}</div>
           <div><div class="lab">Disposition</div>${seg('full', [{ id: false, n: '2 widgets' }, { id: true, n: '1 grand widget' }])}</div>
@@ -1267,7 +1268,7 @@
           <div><div class="lab">Fond</div>${seg('bg', FW.BGS)}</div>
         </div>
         <div class="sp"></div>
-        <div class="row"><button class="btn sec2" data-act="wGuide" style="flex:none">${ic('info', 's')}</button><button class="btn pri full" data-act="wExport">${ic('dl', 's')} Enregistrer pour la montre</button></div>
+        <div class="row"><button class="btn sec2" data-act="wGuide" style="flex:none" aria-label="Comment poser le cadran">${ic('info', 's')}</button><button class="btn sec2" data-act="wSave" style="flex:none">${ic('plus', 's')} Sauver</button><button class="btn pri full" data-act="wExport">${ic('dl', 's')} Envoyer à la montre</button></div>
         <p class="tiny dim" style="margin:10px 0 0">Les chiffres sont ceux du moment où tu crées l'image : régénère ton cadran chaque matin (rappel « Cadran du jour »).</p>
       </section>
 
@@ -1304,6 +1305,12 @@
     const setD = (k, v) => { WS().design[k] = v; save(); refresh(); };
     $$('[data-wseg]').forEach((g) => g.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; const k = g.dataset.wseg, v = b.dataset.v; setD(k, k === 'full' ? v === 'true' : v); }));
     $$('[data-wslot]').forEach((g) => g.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) setD(g.dataset.wslot, b.dataset.v); }));
+    const sv = $('#wSaved');
+    if (sv) sv.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-ap]'), r = e.target.closest('[data-rm]');
+      if (a) { Object.assign(WS().design, WS().saved[+a.dataset.ap].design); save(); refresh(); toast(`Cadran « ${WS().saved[+a.dataset.ap].n} » chargé`, 'check'); }
+      else if (r) { WS().saved.splice(+r.dataset.rm, 1); save(); refresh(); toast('Cadran supprimé', 'trash'); }
+    });
     $('#wPresets').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; const p = FW.PRESETS.find((x) => x.id === b.dataset.p); Object.assign(WS().design, { clock: p.clock, a: p.a, b: p.b, full: p.full, accent: p.accent, bg: p.bg }); save(); refresh(); toast(`Modèle « ${p.n} » appliqué`, 'spark'); });
     $$('[data-rem]').forEach((el) => el.addEventListener('change', () => {
       const id = el.dataset.rem, k = el.dataset.k, u = (WS().rem[id] = WS().rem[id] || {});
@@ -1347,6 +1354,11 @@
     toast(ok ? `« ${m.title} » envoyé à la montre` : 'Autorise les notifications pour essayer', ok ? 'bolt' : 'info');
   };
   ACT.wCal = () => openCalendar();
+  ACT.wSave = () => {
+    const d = WS().design, n = d.full ? WIDGET_N[d.a] : `${WIDGET_N[d.a]} + ${WIDGET_N[d.b]}`;
+    WS().saved = (WS().saved || []).filter((x) => x.n !== n).concat({ n, design: Object.assign({}, d) }).slice(-12);
+    save(); refresh(); toast(`« ${n} » ajouté à Mes cadrans`, 'plus');
+  };
   ACT.wGuide = () => openSheet({ title: 'Poser le cadran', body: `<ol class="steps">
       <li>Touche <b>Enregistrer pour la montre</b>, puis <b>Enregistrer l'image</b> (Photos).</li>
       <li>Ouvre <b>Mi Fitness</b> › Appareil › <b>Gérer les cadrans</b>.</li>
