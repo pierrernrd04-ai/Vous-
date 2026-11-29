@@ -208,10 +208,10 @@
   // ───────────── Routage ─────────────
   const app = $('#app');
   const NAV = [['home', 'Accueil', 'home'], ['ex', 'Exercices', 'dumb'], ['plan', 'Défi 21 j', 'cal'], ['steps', 'Pas', 'steps'], ['food', 'Nutrition', 'food']];
-  const route = () => (location.hash.replace('#/', '') || 'home').split('/')[0];
+  const route = () => (location.hash.replace(/^#\/?/, '') || 'home').split(/[/?&]/)[0];
   function renderNav() {
     const n = $('#nav'), r = route();
-    n.innerHTML = `<div class="in">${NAV.map(([id, l, i]) => `<a href="#/${id}" class="${r === id ? 'on' : ''}">${ic(i)}<span>${l}</span></a>`).join('')}</div>`;
+    n.innerHTML = `<div class="in">${NAV.map(([id, l, i]) => `<a href="#${id}" class="${r === id ? 'on' : ''}">${ic(i)}<span>${l}</span></a>`).join('')}</div>`;
   }
   const PAGES = {};
   function render(keepScroll) {
@@ -288,7 +288,7 @@
       </div>
     </div>`;
   };
-  ACT.go = (el) => { location.hash = '#/' + el.dataset.r; };
+  ACT.go = (el) => { location.hash = '#' + el.dataset.r; };
   ACT.water = () => { const d = day(); d.water = (d.water || 0) + 250; save(); toast(`+250 ml · ${fmtN(d.water / 1000, 2)} L aujourd'hui`, 'drop'); refresh(); };
   ACT.restart = async () => { if (await confirmBox('Nouveau défi', 'Le défi de 21 jours recommence aujourd\'hui. Ton historique est conservé.', 'Recommencer')) { P().start = dk(); S.done = {}; save(); refresh(); toast('Nouveau défi lancé. Jour 1 !', 'bolt'); } };
 
@@ -839,7 +839,7 @@
     };
     i.click();
   };
-  ACT.reset = async () => { if (await confirmBox('Tout effacer', 'Toutes tes données (séances, pas, repas, pesées) seront supprimées de cet appareil.', 'Effacer')) { S = DEF(); save(); location.hash = '#/home'; render(); showOnboarding(); } };
+  ACT.reset = async () => { if (await confirmBox('Tout effacer', 'Toutes tes données (séances, pas, repas, pesées) seront supprimées de cet appareil.', 'Effacer')) { S = DEF(); save(); location.hash = '#home'; render(); showOnboarding(); } };
 
   // ───────────── LECTEUR DE SÉANCE ─────────────
   let PL = null, audioCtx = null;
