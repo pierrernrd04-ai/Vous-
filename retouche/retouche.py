@@ -659,7 +659,7 @@ def shade_body(img, G, person, skin, s):
     L = lab[..., 0]
 
     # Définition musculaire : on amplifie les ombres/lumières moyennes déjà présentes (abdos, pecs, dos).
-    fine = cv2.GaussianBlur(L, (0, 0), max(1.0, 0.004 * sw))
+    fine = cv2.GaussianBlur(L, (0, 0), max(1.5, 0.009 * sw))  # au-dessus du grain de peau : relief seulement
     broad = cv2.GaussianBlur(L, (0, 0), 0.05 * sw)
     detail = fine - broad
     if G["front"]:
@@ -671,9 +671,9 @@ def shade_body(img, G, person, skin, s):
 
     # Contouring des flancs : ombre douce le long des côtés du buste -> taille plus fine, V marqué.
     dist = cv2.distanceTransform(poly, cv2.DIST_L2, 5)
-    flank = np.exp(-dist / (0.07 * sw)) * poly * smoothstep(0.25, 0.45, t_map) * (1 - smoothstep(1.0, 1.15, t_map))
+    flank = np.exp(-dist / (0.05 * sw)) * poly * smoothstep(0.25, 0.45, t_map) * (1 - smoothstep(1.0, 1.15, t_map))
     flank = cv2.GaussianBlur(flank.astype(np.float32), (0, 0), 0.02 * sw) * skin_s
-    L = L * (1 - 0.16 * s * flank)
+    L = L * (1 - min(0.12 * s, 0.22) * flank)
 
     lab[..., 0] = np.clip(L, 0, 255)
     return cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
