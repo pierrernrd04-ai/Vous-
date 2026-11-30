@@ -370,6 +370,11 @@ def blocked(other, p, direction, dists):
 
 
 # ----------------------------------------------------------------------------- visage
+def yaw_ratio(F):
+    """Rotation de la tête : distance nez-bord gauche / nez-bord droit (1 = de face)."""
+    return float(np.linalg.norm(F[1] - F[234]) / (np.linalg.norm(F[1] - F[454]) + 1e-6))
+
+
 def face_geometry(F):
     top, chin = F[10], F[152]
     axis = chin - top
@@ -463,13 +468,15 @@ def multiply_shadow(img, alpha):
     return np.clip(f * (1 - a) + (f * f / 255.0) * a, 0, 255).round().astype(np.uint8)
 
 
-def cheek_hollow_mask(shape, F, fw):
+def cheek_hollow_mask(shape, F, fw, sides=(0, 1)):
     """Creux sous la pommette : dégradé partant du bord du visage, qui s'efface vers la bouche."""
     h, w = shape[:2]
     m = np.zeros((h, w), np.float32)
     nose = F[1]
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    for top, mid, low, mouth in ((93, 132, 58, 61), (323, 361, 288, 291)):
+    for i, (top, mid, low, mouth) in enumerate(((93, 132, 58, 61), (323, 361, 288, 291))):
+        if i not in sides:
+            continue
         inset = lambda p, k: p + (nose - p) * k  # noqa: E731
         a = inset(F[top] * 0.55 + F[mid] * 0.45, 0.05)  # sous la pommette, au bord
         b = inset(F[mid] * 0.35 + F[low] * 0.65, 0.05)  # vers l'angle de la mâchoire
@@ -529,12 +536,12 @@ def transfer_cheek_shading(img, F, face_skin, body_skin, ref, s):
     return multiply_shadow(img, alpha)
 
 
-def shade_face(img, F, face_skin, body_skin, s):
+def shade_face(img, F, face_skin, body_skin, s, sides=(0, 1)):
     _, axis, normal, fw = face_geometry(F)
     face_m = cv2.GaussianBlur(face_skin, (0, 0), 0.02 * fw)
 
     # Joues creusées : ombre douce et large sous la pommette (pas de trait, pas de reflet ajouté).
-    hollow = cheek_hollow_mask(img.shape, F, fw)
+    hollow = cheek_hollow_mask(img.shape, F, fw, sides)
     hollow /= max(hollow.max(), 1e-6)
     alpha = 0.40 * s * hollow * face_m
 
@@ -542,7 +549,7 @@ def shade_face(img, F, face_skin, body_skin, s):
     jaw = [F[i] for i in JAW_L[3:][::-1]] + [F[152]] + [F[i] for i in JAW_R[3:]]
     jaw = [p + axis * 0.05 * fw for p in jaw]
     jm = soft_line_mask(img.shape, jaw, 0.07 * fw, 0.05 * fw)
-    neck_m = cv2.GaussianBlur(np.maximum(body_skin, face_skin * 0.4), (0, 0), 0.02 * fw)
+    neck_m = cv2.GaussianBlur(body_skin * (1 - face_skin), (0, 0), 0.02 * fw)  # cou seulement, pas la joue
     alpha = np.maximum(alpha, 0.30 * s * jm * neck_m)
     return multiply_shadow(img, np.clip(alpha, 0, 0.8))
 
@@ -692,10 +699,15 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
     log(f"Visage détecté : {'oui' if F is not None else 'non'} | Buste détecté : {'oui' if G else 'non'}"
         + (f" ({'de face' if G['front'] else 'de dos'}{', profil' if G['profile'] else ''})" if G else ""))
 
+    turned = False
     # 1) Déformations (une seule passe de rééchantillonnage pour garder la netteté).
     warp = Warp(h, w)
     if F is not None and visage > 0:
-        if ref is not None:  # seule règle : ressembler au visage de référence
+        turned = ref is not None and not (0.5 < yaw_ratio(F) / yaw_ratio(ref["F"]) < 2.0)
+        if turned:  # tête de trois-quarts : la comparaison des largeurs n'est pas fiable
+            log("Visage de trois-quarts : affinage du contour et de la mâchoire (comparaison impossible)")
+            warp_face(warp, F, visage, other)
+        elif ref is not None:  # seule règle : ressembler au visage de référence
             slim = warp_face_to_profile(warp, F, ref, visage, other)
             log("Alignement sur le visage de référence (pommettes -> menton) : "
                 + " ".join(f"{v * 100:.0f}%" for v in slim))
@@ -732,7 +744,10 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
 
     # 2) Modelage ombre / lumière.
     if F2 is not None and joues > 0:
-        if ref is not None:
+        if turned:  # creux seulement sur la joue visible (côté proche)
+            near = (1,) if yaw_ratio(F2) < 1 else (0,)
+            out = shade_face(out, F2, face_skin2, skin2, joues, sides=near)
+        elif ref is not None:
             out = transfer_cheek_shading(out, F2, face_skin2, skin2, ref, joues)
         else:
             out = shade_face(out, F2, face_skin2, skin2, joues)
