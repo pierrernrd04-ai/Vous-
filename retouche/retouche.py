@@ -117,7 +117,7 @@ def soft_line_mask(shape, pts, thickness, blur):
 
 
 # ----------------------------------------------------------------------------- détection
-def detect(img):
+def detect(img, cible="auto"):
     import mediapipe as mp
     from mediapipe.tasks import python as mpt
     from mediapipe.tasks.python import vision
@@ -126,39 +126,148 @@ def detect(img):
     rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
     mpimg = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
     h, w = img.shape[:2]
-    out = {"face": None, "pose": None, "vis": None, "person": None, "skin": None, "face_skin": None}
 
     opts = vision.FaceLandmarkerOptions(
-        base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "face_landmarker.task")), num_faces=1
+        base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "face_landmarker.task")), num_faces=6
     )
     with vision.FaceLandmarker.create_from_options(opts) as det:
         r = det.detect(mpimg)
-        if r.face_landmarks:
-            out["face"] = np.array([[p.x * w, p.y * h] for p in r.face_landmarks[0]], np.float32)
+        faces = [np.array([[p.x * w, p.y * h] for p in lm], np.float32) for lm in r.face_landmarks]
 
     opts = vision.PoseLandmarkerOptions(
         base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "pose_landmarker_full.task")),
-        output_segmentation_masks=True,
+        output_segmentation_masks=True, num_poses=4,
     )
     with vision.PoseLandmarker.create_from_options(opts) as det:
         r = det.detect(mpimg)
-        if r.pose_landmarks:
-            out["pose"] = np.array([[p.x * w, p.y * h] for p in r.pose_landmarks[0]], np.float32)
-            out["vis"] = np.array([p.visibility for p in r.pose_landmarks[0]], np.float32)
-            out["person"] = r.segmentation_masks[0].numpy_view().astype(np.float32).reshape(h, w)
+        poses = [np.array([[p.x * w, p.y * h] for p in lm], np.float32) for lm in r.pose_landmarks]
+        vises = [np.array([p.visibility for p in lm], np.float32) for lm in r.pose_landmarks]
+        pmasks = [m.numpy_view().astype(np.float32).reshape(h, w) for m in (r.segmentation_masks or [])]
 
     opts = vision.ImageSegmenterOptions(
         base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "selfie_multiclass_256x256.tflite")),
         output_category_mask=True,
     )
     with vision.ImageSegmenter.create_from_options(opts) as det:
-        r = det.segment(mpimg)
-        cat = r.category_mask.numpy_view().reshape(h, w)
-        out["skin"] = (cat == 2).astype(np.float32)  # peau du corps
-        out["face_skin"] = (cat == 3).astype(np.float32)
-        seg_person = (cat != 0).astype(np.float32)
-        out["person"] = seg_person if out["person"] is None else np.maximum((out["person"] > 0.5).astype(np.float32), seg_person)
-    return out
+        cat = det.segment(mpimg).category_mask.numpy_view().reshape(h, w)
+
+    # Choix de la personne à retoucher.
+    def pick(items, xkey, size):
+        if not items:
+            return None
+        if cible == "gauche":
+            return int(np.argmin([xkey(i) for i in items]))
+        if cible == "droite":
+            return int(np.argmax([xkey(i) for i in items]))
+        return int(np.argmax([size(i) for i in items]))  # auto : la plus grande
+
+    fi = pick(faces, lambda F: F[1][0], lambda F: np.linalg.norm(F[234] - F[454]))
+    if fi is not None and poses:
+        pi = int(np.argmin([np.linalg.norm(P[0] - faces[fi][1]) for P in poses]))
+    else:
+        pi = pick(poses, lambda P: P[0][0], lambda P: np.linalg.norm(P[11] - P[12]))
+        if pi is not None and faces:
+            fi = int(np.argmin([np.linalg.norm(F[1] - poses[pi][0]) for F in faces]))
+
+    other = np.zeros((h, w), np.float32)
+    for i, m in enumerate(pmasks):
+        if i != pi:
+            other = np.maximum(other, (m > 0.5).astype(np.float32))
+    for i, F in enumerate(faces):
+        if i != fi:
+            cv2.fillConvexPoly(other, cv2.convexHull(F.astype(np.int32)), 1.0)
+    seg_person = (cat != 0).astype(np.float32)
+    alone = len(faces) <= 1 and len(poses) <= 1
+    if not alone:
+        other = np.maximum(other, split_people(h, w, faces, poses, fi, pi, seg_person, pmasks))
+    if pi is not None and pi < len(pmasks):
+        person = (pmasks[pi] > 0.5).astype(np.float32)
+        if alone:
+            person = np.maximum(person, seg_person)
+    else:
+        person = seg_person * (1 - other)
+    if not alone:
+        person = person * (1 - other)
+    keep = 1 - other
+    return {
+        "face": faces[fi] if fi is not None else None,
+        "pose": poses[pi] if pi is not None else None,
+        "vis": vises[pi] if pi is not None else None,
+        "person": person,
+        "skin": (cat == 2).astype(np.float32) * keep,
+        "face_skin": (cat == 3).astype(np.float32) * keep,
+        "other": other,
+        "count": max(len(faces), len(poses)),
+    }
+
+
+SKELETON = [(11, 23), (12, 24), (11, 12), (23, 24), (11, 13), (13, 15), (12, 14), (14, 16), (0, 11), (0, 12),
+            (23, 25), (24, 26)]
+
+
+def skeleton_points(P=None, F=None, away=0.0):
+    """Points qui représentent le corps d'une personne (squelette détecté, sinon estimé sous le visage)."""
+    pts = []
+    if P is not None:
+        for a, b in SKELETON:
+            for t in np.linspace(0, 1, 12):
+                pts.append(P[a] * (1 - t) + P[b] * t)
+    if F is not None:
+        c, fw = F[1], float(np.linalg.norm(F[234] - F[454]))
+        pts += [F[i] for i in range(0, len(F), 8)]
+        if P is None:  # corps estimé : colonne sous le visage + épaule côté extérieur
+            for k in np.arange(0.6, 12, 0.25):
+                pts.append(c + np.array([0, k * fw], np.float32))
+                if away and k >= 1.3:
+                    pts.append(c + np.array([away * 1.0 * fw, k * fw], np.float32))
+    return np.array(pts, np.float32)
+
+
+def split_people(h, w, faces, poses, fi, pi, seg_person, pmasks):
+    """Partage la silhouette entre les personnes (chaque pixel va au squelette le plus proche)."""
+    sc = 4
+    hs, ws = (h + sc - 1) // sc, (w + sc - 1) // sc
+    tgt_x = faces[fi][1][0] if fi is not None else poses[pi][0][0]
+    people = [skeleton_points(poses[pi] if pi is not None else None, faces[fi] if fi is not None else None)]
+    used = {pi}
+    for j, F in enumerate(faces):
+        if j == fi:
+            continue
+        fw = float(np.linalg.norm(F[234] - F[454]))
+        cand = [k for k, P in enumerate(poses) if k not in used and np.linalg.norm(P[0] - F[1]) < 0.8 * fw]
+        P = poses[cand[0]] if cand else None
+        if cand:
+            used.add(cand[0])
+        people.append(skeleton_points(P, F, away=float(np.sign(F[1][0] - tgt_x))))
+    for k, P in enumerate(poses):
+        if k not in used:
+            people.append(skeleton_points(P))
+    dists = []
+    for pts in people:
+        m = np.full((hs, ws), 255, np.uint8)
+        for p in pts / sc:
+            x, y = int(p[0]), int(p[1])
+            if 0 <= x < ws and 0 <= y < hs:
+                m[y, x] = 0
+        dists.append(cv2.distanceTransform(m, cv2.DIST_L2, 5))
+    owner = np.argmin(np.stack(dists), 0)
+    others = cv2.resize((owner != 0).astype(np.float32), (w, h), interpolation=cv2.INTER_NEAREST)
+    union = seg_person.copy()
+    for m in pmasks:
+        union = np.maximum(union, (m > 0.5).astype(np.float32))
+    return union * others
+
+
+
+def blocked(other, p, direction, dists):
+    """Vrai si une autre personne se trouve juste à l'extérieur du contour (on ne pousse pas vers elle)."""
+    h, w = other.shape
+    for d in dists:
+        q = p + direction * d
+        x, y = int(q[0]), int(q[1])
+        if 0 <= x < w and 0 <= y < h and other[y, x] > 0.5:
+            return True
+    return False
 
 
 # ----------------------------------------------------------------------------- visage
@@ -171,7 +280,7 @@ def face_geometry(F):
     return top, axis, normal, width
 
 
-def warp_face(warp, F, s):
+def warp_face(warp, F, s, other):
     top, axis, normal, fw = face_geometry(F)
     sigma = 0.11 * fw
     for side in (JAW_L, JAW_R):
@@ -179,6 +288,8 @@ def warp_face(warp, F, s):
             p = F[idx]
             sd = float(np.dot(p - top, normal))
             inward = -np.sign(sd) * normal
+            if blocked(other, p, -inward, [0.06 * fw, 0.14 * fw, 0.24 * fw]):
+                wgt *= 0.3
             mag = 0.045 * fw * wgt * s
             # Centre légèrement à l'intérieur du visage : le contour est tiré, le décor bouge peu.
             warp.push(p + inward * 0.35 * sigma, inward * mag, sigma)
@@ -257,7 +368,7 @@ def torso_edges(person, G, ts):
     return res
 
 
-def warp_waist(warp, G, person, s):
+def warp_waist(warp, G, person, s, other):
     sw = G["sw"]
     # Taille / poignées d'amour : on resserre la silhouette (pic vers t≈0.72).
     ts = np.linspace(0.45, 1.02, 9)
@@ -268,11 +379,13 @@ def warp_waist(warp, G, person, s):
                 continue
             inward = c - e
             inward /= np.linalg.norm(inward) + 1e-6
+            if blocked(other, e, -inward, [0.05 * sw, 0.12 * sw]):
+                continue
             sigma = 0.11 * sw
             warp.push(e + inward * 0.2 * sigma, inward * 0.045 * sw * wgt * s, sigma)
 
 
-def warp_shoulders(warp, G, person, s):
+def warp_shoulders(warp, G, person, s, other):
     sw = G["sw"]
     if G["profile"]:
         return
@@ -284,6 +397,8 @@ def warp_shoulders(warp, G, person, s):
                 continue
             out = e - c
             out /= np.linalg.norm(out) + 1e-6
+            if blocked(other, e, out, [0.05 * sw, 0.12 * sw]):
+                continue
             sigma = 0.13 * sw
             warp.push(e - out * 0.3 * sigma, out * 0.03 * sw * wgt * s, sigma)
 
@@ -315,7 +430,7 @@ def shade_body(img, G, person, skin, s):
     t_map = (rel @ G["axis"]) / th
     n_map = (rel @ G["normal"]) / sw
 
-    skin_s = cv2.GaussianBlur(np.maximum(skin, (person > 0.5) * 0.5), (0, 0), 0.01 * sw)
+    skin_s = cv2.GaussianBlur(skin, (0, 0), 0.01 * sw)
     torso_s = cv2.GaussianBlur(poly.astype(np.float32), (0, 0), 0.03 * sw) * skin_s
 
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
@@ -343,9 +458,12 @@ def shade_body(img, G, person, skin, s):
 
 
 # ----------------------------------------------------------------------------- pipeline
-def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debug=False, log=print):
+def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debug=False, log=print, cible="auto"):
     h, w = img.shape[:2]
-    det = detect(img)
+    det = detect(img, cible)
+    other = det["other"]
+    if det["count"] > 1:
+        log(f"{det['count']} personnes détectées : seule la personne ciblée ({cible}) est retouchée.")
     F, P, vis, person = det["face"], det["pose"], det["vis"], det["person"]
     G = body_geometry(P, vis, h, w) if P is not None else None
     log(f"Visage détecté : {'oui' if F is not None else 'non'} | Buste détecté : {'oui' if G else 'non'}"
@@ -354,12 +472,15 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
     # 1) Déformations (une seule passe de rééchantillonnage pour garder la netteté).
     warp = Warp(h, w)
     if F is not None and visage > 0:
-        warp_face(warp, F, visage)
+        warp_face(warp, F, visage, other)
     if G is not None:
         if taille > 0:
-            warp_waist(warp, G, person, taille)
+            warp_waist(warp, G, person, taille, other)
         if epaules > 0:
-            warp_shoulders(warp, G, person, epaules)
+            warp_shoulders(warp, G, person, epaules, other)
+    # Les autres personnes ne bougent jamais.
+    protect = cv2.GaussianBlur(cv2.dilate(other, np.ones((9, 9), np.uint8)), (0, 0), 0.004 * max(h, w) + 1)
+    warp.d *= (1 - protect)[..., None]
     out = warp.apply(img)
 
     # Les points et masques suivent la déformation pour le modelage.
@@ -385,6 +506,9 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
         P2 = move_pts(P)
         G2 = body_geometry(P2, vis, h, w) or G
         out = shade_body(out, G2, person2, skin2, abdos)
+
+    p3 = protect[..., None]
+    out = (out.astype(np.float32) * (1 - p3) + img.astype(np.float32) * p3).round().astype(np.uint8)
 
     if debug:
         dbg = out.copy()
@@ -422,12 +546,14 @@ def main():
                    ("epaules", "épaules plus larges / dos carré"), ("taille", "taille affinée, graisse estompée"),
                    ("abdos", "définition des abdos / du dos")):
         ap.add_argument("--" + k, type=float, default=1.0, help=hlp + " (défaut 1.0)")
+    ap.add_argument("--personne", choices=["auto", "gauche", "droite"], default="auto",
+                    help="qui retoucher s'il y a plusieurs personnes (défaut : la plus grande)")
     ap.add_argument("--debug", action="store_true", help="enregistre aussi une image avec les points détectés")
     a = ap.parse_args()
 
     img = load_image(a.image)
     out, dbg = retouch(img, a.visage * a.force, a.joues * a.force, a.epaules * a.force,
-                       a.taille * a.force, a.abdos * a.force, a.debug)
+                       a.taille * a.force, a.abdos * a.force, a.debug, cible=a.personne)
     base = os.path.splitext(a.output or a.image)[0]
     if base.endswith("_retouche"):
         base = base[: -len("_retouche")]
