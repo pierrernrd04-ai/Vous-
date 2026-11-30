@@ -29,7 +29,7 @@ MODEL_URLS = {
 JAW_L = [93, 132, 58, 172, 136, 150, 149, 176, 148]
 JAW_R = [323, 361, 288, 397, 365, 379, 378, 400, 377]
 # Poids de l'affinage le long du contour : joues -> mâchoire -> menton.
-JAW_W = [0.55, 0.85, 1.0, 1.0, 0.9, 0.7, 0.5, 0.3, 0.15]
+JAW_W = [0.3, 0.9, 1.0, 1.0, 0.9, 0.7, 0.5, 0.3, 0.15]  # pommette gardée, creux en dessous
 
 
 # ----------------------------------------------------------------------------- utilitaires
@@ -297,32 +297,48 @@ def warp_face(warp, F, s, other):
     warp.push(F[152] + axis * 0.06 * fw, -axis * 0.02 * fw * s, 0.12 * fw)
 
 
+def multiply_shadow(img, alpha):
+    """Ombre réaliste : fondu « produit » de la peau sur elle-même (garde teinte, saturation et grain)."""
+    f = img.astype(np.float32)
+    a = alpha[..., None]
+    return np.clip(f * (1 - a) + (f * f / 255.0) * a, 0, 255).round().astype(np.uint8)
+
+
+def cheek_hollow_mask(shape, F, fw):
+    """Creux sous la pommette : dégradé partant du bord du visage, qui s'efface vers la bouche."""
+    h, w = shape[:2]
+    m = np.zeros((h, w), np.float32)
+    nose = F[1]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    for top, mid, low, mouth in ((93, 132, 58, 61), (323, 361, 288, 291)):
+        inset = lambda p, k: p + (nose - p) * k  # noqa: E731
+        a = inset(F[top] * 0.55 + F[mid] * 0.45, 0.05)  # sous la pommette, au bord
+        b = inset(F[mid] * 0.35 + F[low] * 0.65, 0.05)  # vers l'angle de la mâchoire
+        edge = (a + b) / 2
+        tip = edge + (F[mouth] - edge) * 0.45  # s'arrête avant le sillon du sourire
+        tri = np.zeros((h, w), np.float32)
+        cv2.fillConvexPoly(tri, np.round([a, tip, b]).astype(np.int32), 1.0, cv2.LINE_AA)
+        d = np.hypot(xx - tip[0], yy - tip[1]) / (np.linalg.norm(edge - tip) + 1e-6)
+        m = np.maximum(m, tri * np.clip(d, 0, 1) ** 1.3)
+    return cv2.GaussianBlur(m, (0, 0), 0.055 * fw)
+
+
 def shade_face(img, F, face_skin, body_skin, s):
-    h, w = img.shape[:2]
     _, axis, normal, fw = face_geometry(F)
-    gain = np.ones((h, w), np.float32)
-
-    # Joues creusées : ombre sous la pommette (de l'oreille vers la commissure), lumière juste au-dessus.
-    shadow = np.zeros((h, w), np.float32)
-    light = np.zeros((h, w), np.float32)
-    for a, b, mouth in ((93, 132, 61), (323, 361, 291)):
-        start = F[a] * 0.7 + F[b] * 0.3
-        end = start + (F[mouth] - start) * 0.62
-        start_in = start + (F[mouth] - start) * 0.08  # ne pas déborder sur le décor
-        shadow = np.maximum(shadow, soft_line_mask(img.shape, [start_in, end], 0.07 * fw, 0.045 * fw))
-        up = -axis * 0.085 * fw
-        light = np.maximum(light, soft_line_mask(img.shape, [start_in + up, end + up * 0.9], 0.05 * fw, 0.04 * fw))
     face_m = cv2.GaussianBlur(face_skin, (0, 0), 0.02 * fw)
-    gain *= 1 - 0.20 * s * shadow * face_m
-    gain *= 1 + 0.07 * s * light * face_m
 
-    # Mâchoire plus nette : ombre portée juste sous la ligne de mâchoire (sur le cou).
+    # Joues creusées : ombre douce et large sous la pommette (pas de trait, pas de reflet ajouté).
+    hollow = cheek_hollow_mask(img.shape, F, fw)
+    hollow /= max(hollow.max(), 1e-6)
+    alpha = 0.40 * s * hollow * face_m
+
+    # Mâchoire plus nette : légère ombre portée juste sous la ligne de mâchoire (sur le cou).
     jaw = [F[i] for i in JAW_L[3:][::-1]] + [F[152]] + [F[i] for i in JAW_R[3:]]
     jaw = [p + axis * 0.05 * fw for p in jaw]
     jm = soft_line_mask(img.shape, jaw, 0.07 * fw, 0.05 * fw)
     neck_m = cv2.GaussianBlur(np.maximum(body_skin, face_skin * 0.4), (0, 0), 0.02 * fw)
-    gain *= 1 - 0.16 * s * jm * neck_m
-    return adjust_luma(img, gain)
+    alpha = np.maximum(alpha, 0.30 * s * jm * neck_m)
+    return multiply_shadow(img, np.clip(alpha, 0, 0.8))
 
 
 # ----------------------------------------------------------------------------- corps
