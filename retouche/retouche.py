@@ -337,6 +337,27 @@ def split_people(h, w, faces, poses, fi, pi, seg_person, pmasks):
 
 
 
+def straight_lines_mask(img, person):
+    """Masque doux des longues lignes droites du décor (hors silhouette) à ne pas courber."""
+    h, w = img.shape[:2]
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    edges = cv2.Canny(cv2.GaussianBlur(gray, (5, 5), 0), 40, 120)
+    lines = cv2.HoughLinesP(edges, 1, np.pi / 360, threshold=60, minLineLength=int(0.08 * min(h, w)), maxLineGap=6)
+    m = np.zeros((h, w), np.float32)
+    if lines is None:
+        return m
+    body = cv2.dilate((person > 0.5).astype(np.uint8), np.ones((5, 5), np.uint8))
+    for x0, y0, x1, y1 in lines.reshape(-1, 4):
+        n = max(abs(x1 - x0), abs(y1 - y0)) + 1
+        xs, ys = np.linspace(x0, x1, n).astype(int), np.linspace(y0, y1, n).astype(int)
+        if body[ys.clip(0, h - 1), xs.clip(0, w - 1)].mean() > 0.3:  # bord du corps : pas une ligne du décor
+            continue
+        cv2.line(m, (int(x0), int(y0)), (int(x1), int(y1)), 1.0, 3)
+    sig = 0.006 * max(h, w) + 1
+    m = cv2.GaussianBlur(cv2.dilate(m, np.ones((5, 5), np.uint8)), (0, 0), sig)
+    return np.clip(m * 2.5, 0, 1)
+
+
 def blocked(other, p, direction, dists):
     """Vrai si une autre personne se trouve juste à l'extérieur du contour (on ne pousse pas vers elle)."""
     h, w = other.shape
@@ -493,15 +514,19 @@ def transfer_cheek_shading(img, F, face_skin, body_skin, ref, s):
 
     nr = cv2.warpAffine(norm_luma(Rimg, RF, rfw), M, (w, h), flags=cv2.INTER_LINEAR, borderValue=1.0)
     nc = norm_luma(img, F, fw)
-    ratio = np.clip(nr / np.maximum(nc, 1e-3), 0.70, 1.0)  # on ne fait qu'assombrir (creux)
+    ratio = nr / np.maximum(nc, 1e-3)
     zone = cheek_zone(img.shape, F, fw) * cv2.GaussianBlur(face_skin, (0, 0), 0.02 * fw)
     _, axis, _, _ = face_geometry(F)
     jaw = [F[i] + axis * 0.05 * fw for i in JAW_L[2:][::-1] + [152] + JAW_R[2:]]
-    neck = cv2.GaussianBlur(np.maximum(body_skin, face_skin), (0, 0), 0.02 * fw)
-    zone = np.maximum(zone, soft_line_mask(img.shape, jaw, 0.10 * fw, 0.05 * fw) * neck)
-    gain = 1 - (1 - ratio) * zone * min(s, 1.5)
-    gain = cv2.GaussianBlur(gain, (0, 0), 0.015 * fw)
-    return np.clip(img.astype(np.float32) * gain[..., None], 0, 255).round().astype(np.uint8)
+    neck = cv2.GaussianBlur(body_skin * (1 - face_skin), (0, 0), 0.02 * fw)  # cou uniquement, jamais la joue
+    jaw_zone = soft_line_mask(img.shape, jaw, 0.10 * fw, 0.05 * fw) * neck
+    dark = (1 - np.clip(ratio, 0.86, 1.0)) * zone  # joues : 14 % max
+    dark = np.maximum(dark, (1 - np.clip(ratio, 0.88, 1.0)) * jaw_zone)  # sous la mâchoire : 12 % max
+    dark = cv2.GaussianBlur(dark * min(s, 1.5), (0, 0), 0.03 * fw)
+    # assombrissement en fondu « produit » : la peau fonce en gardant sa couleur (pas de gris)
+    L = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32) / 255.0
+    alpha = np.clip(dark / np.maximum(1 - L, 0.15), 0, 0.9)
+    return multiply_shadow(img, alpha)
 
 
 def shade_face(img, F, face_skin, body_skin, s):
@@ -681,6 +706,9 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
             warp_waist(warp, G, person, taille, other)
         if epaules > 0:
             warp_shoulders(warp, G, person, epaules, other)
+    # Les lignes droites du décor restent droites.
+    straight = straight_lines_mask(img, np.maximum(person, det["skin"]))
+    warp.d *= (1 - straight)[..., None]
     # Les autres personnes ne bougent jamais.
     protect = cv2.GaussianBlur(cv2.dilate(other, np.ones((9, 9), np.uint8)), (0, 0), 0.004 * max(h, w) + 1)
     warp.d *= (1 - protect)[..., None]
