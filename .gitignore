@@ -22,3 +22,4 @@ retouche/**/*.jpg
 retouche/**/*.jpeg
 retouche/**/*.png
 retouche/**/*.heic
+retouche/__pycache__/
