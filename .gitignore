@@ -15,3 +15,10 @@ coverage/
 
 # Vidéo de démo d’Encré (générée par npm run smoke:encre -- --video)
 apps/do-it/docs/encre-demo.webm
+
+# Retouche : modèles téléchargés et photos
+retouche/models/
+retouche/**/*.jpg
+retouche/**/*.jpeg
+retouche/**/*.png
+retouche/**/*.heic

@@ -1,0 +1,443 @@
+#!/usr/bin/env python3
+"""Retouche physique automatique : visage affiné, joues creusées, dos en V, abdos plus visibles.
+
+Usage :
+    python3 retouche/retouche.py photo.jpg                  # -> photo_retouche.jpg + photo_avant_apres.jpg
+    python3 retouche/retouche.py photo.jpg --force 1.5      # plus marqué (0 = rien, 1 = naturel, 2 = fort)
+    python3 retouche/retouche.py photo.jpg --visage 1.2 --taille 0.8 --abdos 1.5 --debug
+
+Tout est basé sur la détection du visage (478 points) et du corps (33 points + silhouette),
+puis sur des déformations douces (type « fluidité » Photoshop) et un modelage ombre/lumière
+qui s'appuie sur la lumière réelle de la photo, pour rester crédible.
+"""
+import argparse
+import os
+import sys
+
+import cv2
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MODELS = os.path.join(HERE, "models")
+MODEL_URLS = {
+    "face_landmarker.task": "face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+    "pose_landmarker_full.task": "pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",
+    "selfie_multiclass_256x256.tflite": "image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite",
+}
+
+# Contour bas du visage (côté gauche de l'image puis côté droit), du haut de la joue vers le menton.
+JAW_L = [93, 132, 58, 172, 136, 150, 149, 176, 148]
+JAW_R = [323, 361, 288, 397, 365, 379, 378, 400, 377]
+# Poids de l'affinage le long du contour : joues -> mâchoire -> menton.
+JAW_W = [0.55, 0.85, 1.0, 1.0, 0.9, 0.7, 0.5, 0.3, 0.15]
+
+
+# ----------------------------------------------------------------------------- utilitaires
+def ensure_models():
+    import urllib.request
+
+    os.makedirs(MODELS, exist_ok=True)
+    for name, path in MODEL_URLS.items():
+        dst = os.path.join(MODELS, name)
+        if not os.path.exists(dst):
+            print(f"Téléchargement du modèle {name}…", file=sys.stderr)
+            urllib.request.urlretrieve("https://storage.googleapis.com/mediapipe-models/" + path, dst)
+
+
+def load_image(path):
+    img = cv2.imread(path, cv2.IMREAD_COLOR)  # applique l'orientation EXIF
+    if img is None:
+        try:  # HEIC / formats exotiques
+            from PIL import Image, ImageOps
+
+            try:
+                import pillow_heif
+
+                pillow_heif.register_heif_opener()
+            except ImportError:
+                pass
+            pil = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+            img = cv2.cvtColor(np.array(pil), cv2.COLOR_RGB2BGR)
+        except Exception as e:  # noqa: BLE001
+            sys.exit(f"Impossible de lire l'image {path} : {e}")
+    return img
+
+
+def smoothstep(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+class Warp:
+    """Champ de déplacement accumulé (pousser une zone d'un vecteur v avec un rayon gaussien)."""
+
+    def __init__(self, h, w):
+        self.h, self.w = h, w
+        self.d = np.zeros((h, w, 2), np.float32)
+
+    def push(self, c, v, sigma):
+        cx, cy = float(c[0]), float(c[1])
+        r = int(3 * sigma)
+        x0, x1 = max(0, int(cx - r)), min(self.w, int(cx + r) + 1)
+        y0, y1 = max(0, int(cy - r)), min(self.h, int(cy + r) + 1)
+        if x0 >= x1 or y0 >= y1:
+            return
+        xs = np.arange(x0, x1, dtype=np.float32) - cx
+        ys = np.arange(y0, y1, dtype=np.float32) - cy
+        g = np.exp(-(ys[:, None] ** 2 + xs[None, :] ** 2) / (2 * sigma * sigma))
+        self.d[y0:y1, x0:x1, 0] += g * v[0]
+        self.d[y0:y1, x0:x1, 1] += g * v[1]
+
+    def apply(self, img):
+        if not np.any(self.d):
+            return img
+        gx, gy = np.meshgrid(np.arange(self.w, dtype=np.float32), np.arange(self.h, dtype=np.float32))
+        return cv2.remap(img, gx - self.d[..., 0], gy - self.d[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+
+    def apply_mask(self, m):
+        if not np.any(self.d):
+            return m
+        gx, gy = np.meshgrid(np.arange(self.w, dtype=np.float32), np.arange(self.h, dtype=np.float32))
+        return cv2.remap(m, gx - self.d[..., 0], gy - self.d[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def adjust_luma(img, gain):
+    """Multiplie la luminance (canal L en Lab) par `gain` (carte HxW), couleurs préservées."""
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab[..., 0] = np.clip(lab[..., 0] * gain, 0, 255)
+    return cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+
+
+def soft_line_mask(shape, pts, thickness, blur):
+    m = np.zeros(shape[:2], np.float32)
+    pts = np.round(np.asarray(pts)).astype(np.int32)
+    cv2.polylines(m, [pts], False, 1.0, max(1, int(thickness)), cv2.LINE_AA)
+    k = int(blur) * 6 + 1
+    return cv2.GaussianBlur(m, (k, k), blur)
+
+
+# ----------------------------------------------------------------------------- détection
+def detect(img):
+    import mediapipe as mp
+    from mediapipe.tasks import python as mpt
+    from mediapipe.tasks.python import vision
+
+    ensure_models()
+    rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    mpimg = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
+    h, w = img.shape[:2]
+    out = {"face": None, "pose": None, "vis": None, "person": None, "skin": None, "face_skin": None}
+
+    opts = vision.FaceLandmarkerOptions(
+        base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "face_landmarker.task")), num_faces=1
+    )
+    with vision.FaceLandmarker.create_from_options(opts) as det:
+        r = det.detect(mpimg)
+        if r.face_landmarks:
+            out["face"] = np.array([[p.x * w, p.y * h] for p in r.face_landmarks[0]], np.float32)
+
+    opts = vision.PoseLandmarkerOptions(
+        base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "pose_landmarker_full.task")),
+        output_segmentation_masks=True,
+    )
+    with vision.PoseLandmarker.create_from_options(opts) as det:
+        r = det.detect(mpimg)
+        if r.pose_landmarks:
+            out["pose"] = np.array([[p.x * w, p.y * h] for p in r.pose_landmarks[0]], np.float32)
+            out["vis"] = np.array([p.visibility for p in r.pose_landmarks[0]], np.float32)
+            out["person"] = r.segmentation_masks[0].numpy_view().astype(np.float32).reshape(h, w)
+
+    opts = vision.ImageSegmenterOptions(
+        base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "selfie_multiclass_256x256.tflite")),
+        output_category_mask=True,
+    )
+    with vision.ImageSegmenter.create_from_options(opts) as det:
+        r = det.segment(mpimg)
+        cat = r.category_mask.numpy_view().reshape(h, w)
+        out["skin"] = (cat == 2).astype(np.float32)  # peau du corps
+        out["face_skin"] = (cat == 3).astype(np.float32)
+        seg_person = (cat != 0).astype(np.float32)
+        out["person"] = seg_person if out["person"] is None else np.maximum((out["person"] > 0.5).astype(np.float32), seg_person)
+    return out
+
+
+# ----------------------------------------------------------------------------- visage
+def face_geometry(F):
+    top, chin = F[10], F[152]
+    axis = chin - top
+    axis /= np.linalg.norm(axis) + 1e-6
+    normal = np.array([-axis[1], axis[0]], np.float32)
+    width = float(np.linalg.norm(F[234] - F[454]))
+    return top, axis, normal, width
+
+
+def warp_face(warp, F, s):
+    top, axis, normal, fw = face_geometry(F)
+    sigma = 0.11 * fw
+    for side in (JAW_L, JAW_R):
+        for idx, wgt in zip(side, JAW_W):
+            p = F[idx]
+            sd = float(np.dot(p - top, normal))
+            inward = -np.sign(sd) * normal
+            mag = 0.045 * fw * wgt * s
+            # Centre légèrement à l'intérieur du visage : le contour est tiré, le décor bouge peu.
+            warp.push(p + inward * 0.35 * sigma, inward * mag, sigma)
+    # Menton un peu plus fin/défini : légère remontée de la zone sous-mentonnière.
+    warp.push(F[152] + axis * 0.06 * fw, -axis * 0.02 * fw * s, 0.12 * fw)
+
+
+def shade_face(img, F, face_skin, body_skin, s):
+    h, w = img.shape[:2]
+    _, axis, normal, fw = face_geometry(F)
+    gain = np.ones((h, w), np.float32)
+
+    # Joues creusées : ombre sous la pommette (de l'oreille vers la commissure), lumière juste au-dessus.
+    shadow = np.zeros((h, w), np.float32)
+    light = np.zeros((h, w), np.float32)
+    for a, b, mouth in ((93, 132, 61), (323, 361, 291)):
+        start = F[a] * 0.7 + F[b] * 0.3
+        end = start + (F[mouth] - start) * 0.62
+        start_in = start + (F[mouth] - start) * 0.08  # ne pas déborder sur le décor
+        shadow = np.maximum(shadow, soft_line_mask(img.shape, [start_in, end], 0.07 * fw, 0.045 * fw))
+        up = -axis * 0.085 * fw
+        light = np.maximum(light, soft_line_mask(img.shape, [start_in + up, end + up * 0.9], 0.05 * fw, 0.04 * fw))
+    face_m = cv2.GaussianBlur(face_skin, (0, 0), 0.02 * fw)
+    gain *= 1 - 0.20 * s * shadow * face_m
+    gain *= 1 + 0.07 * s * light * face_m
+
+    # Mâchoire plus nette : ombre portée juste sous la ligne de mâchoire (sur le cou).
+    jaw = [F[i] for i in JAW_L[3:][::-1]] + [F[152]] + [F[i] for i in JAW_R[3:]]
+    jaw = [p + axis * 0.05 * fw for p in jaw]
+    jm = soft_line_mask(img.shape, jaw, 0.07 * fw, 0.05 * fw)
+    neck_m = cv2.GaussianBlur(np.maximum(body_skin, face_skin * 0.4), (0, 0), 0.02 * fw)
+    gain *= 1 - 0.16 * s * jm * neck_m
+    return adjust_luma(img, gain)
+
+
+# ----------------------------------------------------------------------------- corps
+def body_geometry(P, vis, h, w):
+    if P is None:
+        return None
+    ls, rs, lh, rh = P[11], P[12], P[23], P[24]
+    if min(vis[11], vis[12]) < 0.5:
+        return None
+    sh_mid, hip_mid = (ls + rs) / 2, (lh + rh) / 2
+    sw = float(np.linalg.norm(ls - rs))
+    torso = hip_mid - sh_mid
+    th = float(np.linalg.norm(torso))
+    if sw < 0.08 * min(h, w) or th < 0.1 * min(h, w):
+        return None
+    axis = torso / th
+    normal = np.array([-axis[1], axis[0]], np.float32)
+    front = P[11][0] > P[12][0]  # épaule gauche à droite de l'image = de face
+    profile = sw < 0.45 * th
+    return dict(sh=sh_mid, hip=hip_mid, sw=sw, th=th, axis=axis, normal=normal, front=front, profile=profile)
+
+
+def torso_edges(person, G, ts):
+    """Pour chaque t (0 = épaules, 1 = hanches), bords gauche/droit du buste sur la silhouette."""
+    h, w = person.shape
+    res = []
+    max_half = 0.85 * G["sw"] if not G["profile"] else 1.2 * G["th"] * 0.5
+    for t in ts:
+        c = G["sh"] + G["axis"] * G["th"] * t
+        pair = []
+        for sgn in (-1, 1):
+            found = None
+            for d in np.arange(0, max_half, 1.5):
+                q = c + G["normal"] * d * sgn
+                x, y = int(q[0]), int(q[1])
+                if not (0 <= x < w and 0 <= y < h):
+                    break
+                if person[y, x] < 0.5:
+                    found = q
+                    break
+            pair.append(found)
+        res.append((t, c, pair[0], pair[1]))
+    return res
+
+
+def warp_waist(warp, G, person, s):
+    sw = G["sw"]
+    # Taille / poignées d'amour : on resserre la silhouette (pic vers t≈0.72).
+    ts = np.linspace(0.45, 1.02, 9)
+    for t, c, el, er in torso_edges(person, G, ts):
+        wgt = np.exp(-((t - 0.74) ** 2) / (2 * 0.13**2))
+        for e in (el, er):
+            if e is None:
+                continue
+            inward = c - e
+            inward /= np.linalg.norm(inward) + 1e-6
+            sigma = 0.11 * sw
+            warp.push(e + inward * 0.2 * sigma, inward * 0.045 * sw * wgt * s, sigma)
+
+
+def warp_shoulders(warp, G, person, s):
+    sw = G["sw"]
+    if G["profile"]:
+        return
+    # Épaules / deltoïdes : un peu plus larges et carrées -> forme en V.
+    for t, c, el, er in torso_edges(person, G, [0.02, 0.12, 0.22]):
+        wgt = {0.02: 0.8, 0.12: 1.0, 0.22: 0.7}[t]
+        for e in (el, er):
+            if e is None:
+                continue
+            out = e - c
+            out /= np.linalg.norm(out) + 1e-6
+            sigma = 0.13 * sw
+            warp.push(e - out * 0.3 * sigma, out * 0.03 * sw * wgt * s, sigma)
+
+
+def torso_polygon(person, G, h, w):
+    ts = np.linspace(-0.05, 1.05, 23)
+    left, right = [], []
+    for t, c, el, er in torso_edges(person, G, ts):
+        if el is not None and er is not None:
+            left.append(el)
+            right.append(er)
+    if len(left) < 5:
+        return None
+    poly = np.array(left + right[::-1], np.int32)
+    m = np.zeros((h, w), np.uint8)
+    cv2.fillPoly(m, [poly], 1)
+    return m
+
+
+def shade_body(img, G, person, skin, s):
+    h, w = img.shape[:2]
+    sw, th = G["sw"], G["th"]
+    poly = torso_polygon(person, G, h, w)
+    if poly is None:
+        return img
+    poly = (poly & (person > 0.5)).astype(np.uint8)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    rel = np.stack([xx - G["sh"][0], yy - G["sh"][1]], -1)
+    t_map = (rel @ G["axis"]) / th
+    n_map = (rel @ G["normal"]) / sw
+
+    skin_s = cv2.GaussianBlur(np.maximum(skin, (person > 0.5) * 0.5), (0, 0), 0.01 * sw)
+    torso_s = cv2.GaussianBlur(poly.astype(np.float32), (0, 0), 0.03 * sw) * skin_s
+
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
+    L = lab[..., 0]
+
+    # Définition musculaire : on amplifie les ombres/lumières moyennes déjà présentes (abdos, pecs, dos).
+    fine = cv2.GaussianBlur(L, (0, 0), max(1.0, 0.004 * sw))
+    broad = cv2.GaussianBlur(L, (0, 0), 0.05 * sw)
+    detail = fine - broad
+    if G["front"]:
+        abs_zone = np.exp(-(((t_map - 0.70) / 0.30) ** 2) - (n_map / 0.42) ** 2)
+    else:  # de dos : tout le dos (dorsaux, colonne)
+        abs_zone = np.exp(-(((t_map - 0.45) / 0.50) ** 2) - (n_map / 0.55) ** 2)
+    k = (0.45 + 1.1 * abs_zone) * s * torso_s
+    L = L + k * detail
+
+    # Contouring des flancs : ombre douce le long des côtés du buste -> taille plus fine, V marqué.
+    dist = cv2.distanceTransform(poly, cv2.DIST_L2, 5)
+    flank = np.exp(-dist / (0.07 * sw)) * poly * smoothstep(0.25, 0.45, t_map) * (1 - smoothstep(1.0, 1.15, t_map))
+    flank = cv2.GaussianBlur(flank.astype(np.float32), (0, 0), 0.02 * sw) * skin_s
+    L = L * (1 - 0.16 * s * flank)
+
+    lab[..., 0] = np.clip(L, 0, 255)
+    return cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+
+
+# ----------------------------------------------------------------------------- pipeline
+def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debug=False, log=print):
+    h, w = img.shape[:2]
+    det = detect(img)
+    F, P, vis, person = det["face"], det["pose"], det["vis"], det["person"]
+    G = body_geometry(P, vis, h, w) if P is not None else None
+    log(f"Visage détecté : {'oui' if F is not None else 'non'} | Buste détecté : {'oui' if G else 'non'}"
+        + (f" ({'de face' if G['front'] else 'de dos'}{', profil' if G['profile'] else ''})" if G else ""))
+
+    # 1) Déformations (une seule passe de rééchantillonnage pour garder la netteté).
+    warp = Warp(h, w)
+    if F is not None and visage > 0:
+        warp_face(warp, F, visage)
+    if G is not None:
+        if taille > 0:
+            warp_waist(warp, G, person, taille)
+        if epaules > 0:
+            warp_shoulders(warp, G, person, epaules)
+    out = warp.apply(img)
+
+    # Les points et masques suivent la déformation pour le modelage.
+    def move_pts(pts):
+        if pts is None:
+            return None
+        res = pts.copy()
+        for _ in range(3):  # inversion approchée du champ
+            xi = np.clip(res[:, 0].round().astype(int), 0, w - 1)
+            yi = np.clip(res[:, 1].round().astype(int), 0, h - 1)
+            res = pts + warp.d[yi, xi]
+        return res
+
+    F2 = move_pts(F)
+    person2 = warp.apply_mask(person)
+    skin2 = warp.apply_mask(det["skin"])
+    face_skin2 = warp.apply_mask(det["face_skin"])
+
+    # 2) Modelage ombre / lumière.
+    if F2 is not None and joues > 0:
+        out = shade_face(out, F2, face_skin2, skin2, joues)
+    if G is not None and abdos > 0:
+        P2 = move_pts(P)
+        G2 = body_geometry(P2, vis, h, w) or G
+        out = shade_body(out, G2, person2, skin2, abdos)
+
+    if debug:
+        dbg = out.copy()
+        if F2 is not None:
+            for p in F2[JAW_L + JAW_R]:
+                cv2.circle(dbg, tuple(int(v) for v in p), 3, (0, 255, 255), -1)
+        if G is not None:
+            for t, c, el, er in torso_edges(person2, G, np.linspace(0, 1, 11)):
+                for e in (el, er):
+                    if e is not None:
+                        cv2.circle(dbg, tuple(int(v) for v in e), 4, (0, 0, 255), -1)
+        return out, dbg
+    return out, None
+
+
+def side_by_side(a, b, max_h=1400):
+    scale = min(1.0, max_h / a.shape[0])
+    if scale < 1:
+        a = cv2.resize(a, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        b = cv2.resize(b, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    gap = np.full((a.shape[0], 12, 3), 255, np.uint8)
+    img = np.hstack([a, gap, b])
+    for txt, x in (("AVANT", 20), ("APRES", a.shape[1] + 32)):
+        cv2.putText(img, txt, (x, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 0), 6, cv2.LINE_AA)
+        cv2.putText(img, txt, (x, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (255, 255, 255), 2, cv2.LINE_AA)
+    return img
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("image")
+    ap.add_argument("-o", "--output", help="fichier de sortie (défaut : <nom>_retouche.jpg)")
+    ap.add_argument("--force", type=float, default=1.0, help="multiplicateur global (défaut 1.0)")
+    for k, hlp in (("visage", "affinage du visage"), ("joues", "joues creusées + mâchoire"),
+                   ("epaules", "épaules plus larges / dos carré"), ("taille", "taille affinée, graisse estompée"),
+                   ("abdos", "définition des abdos / du dos")):
+        ap.add_argument("--" + k, type=float, default=1.0, help=hlp + " (défaut 1.0)")
+    ap.add_argument("--debug", action="store_true", help="enregistre aussi une image avec les points détectés")
+    a = ap.parse_args()
+
+    img = load_image(a.image)
+    out, dbg = retouch(img, a.visage * a.force, a.joues * a.force, a.epaules * a.force,
+                       a.taille * a.force, a.abdos * a.force, a.debug)
+    base = os.path.splitext(a.output or a.image)[0]
+    if base.endswith("_retouche"):
+        base = base[: -len("_retouche")]
+    dst = a.output or base + "_retouche.jpg"
+    cv2.imwrite(dst, out, [cv2.IMWRITE_JPEG_QUALITY, 95])  # sans métadonnées EXIF
+    cv2.imwrite(base + "_avant_apres.jpg", side_by_side(img, out), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    if dbg is not None:
+        cv2.imwrite(base + "_debug.jpg", dbg, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    print(dst)
+
+
+if __name__ == "__main__":
+    main()
