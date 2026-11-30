@@ -387,6 +387,8 @@ def face_geometry(F):
 
 
 PAIRS = [(234, 454)] + list(zip(JAW_L, JAW_R))
+# Poids de l'alignement par hauteur : joues/mâchoire pleinement, menton moins (sinon menton pointu)
+PAIR_W = [1.0, 1.0, 1.0, 1.0, 1.0, 0.9, 0.7, 0.5, 0.4, 0.3]
 PROFILE = os.path.join(HERE, "profils", "visage.json")
 
 
@@ -431,8 +433,8 @@ def warp_face_to_profile(warp, F, ref, s, other, max_slim=0.16, gain=1.9):
     cur = face_profile(F)
     sigma = 0.10 * fw
     pts, vecs, report = [], [], []
-    for (a, b), rw, cw in zip(PAIRS, ref, cur):
-        slim = float(np.clip(1 - rw / cw, 0, max_slim)) * s
+    for (a, b), rw, cw, lw in zip(PAIRS, ref, cur, PAIR_W):
+        slim = float(np.clip(1 - rw / cw, 0, max_slim)) * s * lw
         report.append(slim)
         for idx in (a, b):
             p = F[idx]
