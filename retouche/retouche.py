@@ -611,9 +611,9 @@ def torso_edges(person, G, ts):
     return res
 
 
-def warp_waist(warp, G, person, s, other, arms=None):
+def warp_waist(warp, G, person, s, other, arms=None, skin=None):
     sw = G["sw"]
-    s = min(s, 1.4)  # au-delà, la taille devient caricaturale
+    s = min(s, 1.5)  # au-delà, la taille devient caricaturale
     # Taille / poignées d'amour : on resserre la silhouette (pic vers t≈0.72).
     ts = np.linspace(0.45, 1.02, 9)
     for t, c, el, er in torso_edges(person, G, ts):
@@ -626,6 +626,11 @@ def warp_waist(warp, G, person, s, other, arms=None):
             if blocked(other, e, -inward, [0.05 * sw, 0.12 * sw]):
                 continue
             we = wgt
+            if skin is not None:  # bord réel du corps (pas un premier plan flou)
+                q = e + inward * 0.05 * sw
+                x, y = int(q[0]), int(q[1])
+                if not (0 <= x < skin.shape[1] and 0 <= y < skin.shape[0]) or skin[y, x] < 0.5:
+                    continue
             if arms is not None:  # place libre entre le flanc et le bras : on ne resserre pas plus que ça
                 gap = 0.3 * sw
                 for dd in np.arange(0, 0.3 * sw, 2.0):
@@ -656,6 +661,95 @@ def warp_shoulders(warp, G, person, s, other):
                 continue
             sigma = 0.13 * sw
             warp.push(e - out * 0.3 * sigma, out * 0.03 * sw * wgt * s, sigma)
+
+
+def free_gap(arms, e, direction, maxd):
+    """Distance libre depuis le bord du buste jusqu'au bras, dans une direction."""
+    if arms is None:
+        return maxd
+    for dd in np.arange(0, maxd, 2.0):
+        q = e + direction * dd
+        x, y = int(q[0]), int(q[1])
+        if not (0 <= x < arms.shape[1] and 0 <= y < arms.shape[0]) or arms[y, x] > 0.3:
+            return dd
+    return maxd
+
+
+def warp_lats(warp, G, person, s, other, arms):
+    """Dorsaux plus larges sous l'aisselle (forme en V), sans pousser dans le bras."""
+    sw = G["sw"]
+    if G["profile"]:
+        return
+    s = min(s, 1.6)
+    for t, c, el, er in torso_edges(person, G, [0.28, 0.36, 0.44]):
+        wgt = {0.28: 0.7, 0.36: 1.0, 0.44: 0.7}[t]
+        for e in (el, er):
+            if e is None:
+                continue
+            out = e - c
+            out /= np.linalg.norm(out) + 1e-6
+            if blocked(other, e, out, [0.05 * sw, 0.12 * sw]):
+                continue
+            gap = free_gap(arms, e, out, 0.3 * sw)
+            mag = min(0.03 * sw * wgt * s, 0.3 * gap)
+            if mag > 0.5:
+                warp.push(e - out * 0.3 * 0.09 * sw, out * mag, 0.09 * sw)
+
+
+def shade_obliques(img, G, person, skin, s):
+    """Obliques visibles : ombre le long du bord externe des abdos + lignes en V du bas-ventre."""
+    if G["profile"] or not G["front"]:
+        return img
+    h, w = img.shape[:2]
+    sw = G["sw"]
+    ts = np.linspace(0.40, 1.0, 13)
+    sides = {0: [], 1: []}
+    for t, c, el, er in torso_edges(person, G, ts):
+        for k, e in enumerate((el, er)):
+            if e is not None:
+                sides[k].append((t, c, e))
+    m = np.zeros((h, w), np.float32)
+    for pts in sides.values():
+        if len(pts) < 5:
+            continue
+        semi = [c + (e - c) * (0.60 if t < 0.85 else 0.60 - (t - 0.85) * 0.8) for t, c, e in pts if t <= 0.96]
+        cv2.polylines(m, [np.round(semi).astype(np.int32)], False, 1.0, max(2, int(0.035 * sw)), cv2.LINE_AA)
+        t, c, e = pts[-1]  # ligne en V : de la hanche vers le bas-ventre
+        start = c + (e - c) * 0.52
+        end = G["sh"] + G["axis"] * G["th"] * 1.08 + (e - c) * 0.25
+        cv2.line(m, tuple(int(v) for v in start), tuple(int(v) for v in end), 0.7, max(2, int(0.03 * sw)), cv2.LINE_AA)
+    m = cv2.GaussianBlur(m, (0, 0), 0.03 * sw)
+    poly = torso_polygon(person, G, h, w)
+    if poly is not None:
+        m *= cv2.GaussianBlur(poly.astype(np.float32), (0, 0), 0.03 * sw)
+    m /= max(m.max(), 1e-6)
+    skin_s = cv2.GaussianBlur(skin, (0, 0), 0.01 * sw)
+    alpha = 0.13 * min(s, 1.6) * m * skin_s
+    L = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32) / 255.0
+    return multiply_shadow(img, np.clip(alpha / np.maximum(1 - L, 0.2), 0, 0.85))
+
+
+def filtre_attrayant(img, skin):
+    """Filtre « golden hour » : peau hâlée, lumière chaude, contraste doux, couleurs vives, vignettage."""
+    h, w = img.shape[:2]
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
+    L, A, B = lab[..., 0] / 255.0, lab[..., 1] - 128, lab[..., 2] - 128
+    L = L + 0.10 * (L - 0.5) * (1 - np.abs(2 * L - 1))  # courbe en S douce
+    L = 0.02 + 0.97 * L  # noirs légèrement relevés (rendu mat)
+    sk = cv2.GaussianBlur(skin, (0, 0), 3)
+    A = A + 1.0 + 0.8 * sk
+    B = B + 3.0 + 2.0 * sk  # chaleur + léger hâle sur la peau
+    L = L * (1 - 0.035 * sk)  # peau un peu plus dorée
+    chroma = np.sqrt(A * A + B * B)
+    vib = 1 + 0.18 * np.clip(1 - chroma / 40, 0, 1)  # vibrance : surtout les couleurs ternes
+    A, B = A * vib, B * vib
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    r = np.sqrt(((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2) / np.sqrt(2)
+    L = L * (1 - 0.18 * smoothstep(0.45, 1.0, r))  # vignettage
+    lab = np.stack([np.clip(L, 0, 1) * 255, np.clip(A + 128, 0, 255), np.clip(B + 128, 0, 255)], -1)
+    out = cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+    blur = cv2.GaussianBlur(out, (0, 0), 1.2)
+    return cv2.addWeighted(out, 1.25, blur, -0.25, 0)  # netteté légère
 
 
 def torso_polygon(person, G, h, w):
@@ -699,7 +793,7 @@ def shade_body(img, G, person, skin, s):
         abs_zone = np.exp(-(((t_map - 0.70) / 0.30) ** 2) - (n_map / 0.42) ** 2)
     else:  # de dos : tout le dos (dorsaux, colonne)
         abs_zone = np.exp(-(((t_map - 0.45) / 0.50) ** 2) - (n_map / 0.55) ** 2)
-    k = (0.45 + 1.1 * abs_zone) * min(s, 1.2) * torso_s  # au-delà : effet HDR « sale »
+    k = (0.45 + 1.1 * abs_zone) * min(s, 1.25) * torso_s  # au-delà : effet HDR « sale »
     L = L + k * detail
 
     # Contouring des flancs : ombre douce le long des côtés du buste -> taille plus fine, V marqué.
@@ -714,7 +808,7 @@ def shade_body(img, G, person, skin, s):
 
 # ----------------------------------------------------------------------------- pipeline
 def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debug=False, log=print, cible="auto",
-            ref=None, carre=False):
+            ref=None, carre=False, filtre=False):
     h, w = img.shape[:2]
     det = detect(img, cible)
     other = det["other"]
@@ -745,9 +839,10 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
             warp_face(warp, F, visage, other)
     if G is not None:
         if taille > 0:
-            warp_waist(warp, G, person, taille, other, arms_mask(P, vis, G["sw"], h, w))
+            warp_waist(warp, G, person, taille, other, arms_mask(P, vis, G["sw"], h, w), det["skin"])
         if epaules > 0:
             warp_shoulders(warp, G, person, epaules, other)
+            warp_lats(warp, G, person, epaules, other, arms_mask(P, vis, G["sw"], h, w))
     # Les lignes droites du décor restent droites.
     straight = straight_lines_mask(img, np.maximum(person, det["skin"]))
     warp.d *= (1 - straight)[..., None]
@@ -787,9 +882,12 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
         P2 = move_pts(P)
         G2 = body_geometry(P2, vis, h, w) or G
         out = shade_body(out, G2, person2, skin2, abdos)
+        out = shade_obliques(out, G2, person2, skin2, abdos)
 
     p3 = protect[..., None]
     out = (out.astype(np.float32) * (1 - p3) + img.astype(np.float32) * p3).round().astype(np.uint8)
+    if filtre:
+        out = filtre_attrayant(out, np.maximum(skin2, face_skin2))
 
     if debug:
         dbg = out.copy()
@@ -833,6 +931,7 @@ def main():
                     "elle est mémorisée et réutilisée automatiquement ensuite")
     ap.add_argument("--ref-personne", choices=["auto", "gauche", "droite"], default="gauche")
     ap.add_argument("--sans-reference", action="store_true", help="ignorer le profil mémorisé")
+    ap.add_argument("--filtre", action="store_true", help="filtre « golden hour » (peau hâlée, lumière chaude)")
     ap.add_argument("--carre", action="store_true", help="visage fin et mâchoire carrée (prioritaire sur la référence)")
     ap.add_argument("--debug", action="store_true", help="enregistre aussi une image avec les points détectés")
     a = ap.parse_args()
@@ -848,7 +947,7 @@ def main():
         a.joues = 1.0
     img = load_image(a.image)
     out, dbg = retouch(img, a.visage * a.force, a.joues * a.force, a.epaules * a.force,
-                       a.taille * a.force, a.abdos * a.force, a.debug, cible=a.personne, ref=ref, carre=a.carre)
+                       a.taille * a.force, a.abdos * a.force, a.debug, cible=a.personne, ref=ref, carre=a.carre, filtre=a.filtre)
     base = os.path.splitext(a.output or a.image)[0]
     if base.endswith("_retouche"):
         base = base[: -len("_retouche")]
