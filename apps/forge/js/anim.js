@@ -299,7 +299,7 @@
       aL: { x: cx - hx, y: F - 1 }, aR: { x: cx + hx, y: F - 1 }, asL: 1, asR: 1,
       lL: null, lR: null, lsL: 1, lsR: 1,
     });
-    const base = { view: 'front', legW: 0.6, legTone: 'far' };
+    const base = { view: 'front', legW: 0.6, legTone: 'far', frontPush: true };
     if (kind === 'archer') {
       const b = F - 24;
       return Object.assign(base, { rpl: 2, frames: [
@@ -533,7 +533,7 @@
       aL: { x: 84, y: F - 20 }, aR: { x: 236, y: F - 20 }, asL: 1, asR: 1,
       lL: { u, k: u }, lR: { u, k: u }, lsL: 1, lsR: 1, fL: u - 90, fR: u - 90,
     });
-    return { view: 'front', legsFront: true, rpl: 2, frames: [{ p: b(222, -4), h: 120, d: 1300 }, { p: b(318, 4), h: 120, d: 1300 }] };
+    return { view: 'front', legsFront: true, lying: 'feet', rpl: 2, frames: [{ p: b(222, -4), h: 120, d: 1300 }, { p: b(318, 4), h: 120, d: 1300 }] };
   }
   const topBody = (ex) => Object.assign({
     cx: 160, sy: 54, hy: 110, hdx: 0, sw: 21, hw: 12, tilt: 0, wst: 1, hd: { x: 0, y: -20 },
@@ -825,6 +825,9 @@
     anges_mur: wallAngels,
   };
 
+  // Orientation de la poitrine pour la 3D : allongé sur le dos (profil) / sur le ventre (vue de dessus)
+  const FACE_UP = new Set(['crunch', 'toe_touches', 'releve_jambes', 'crunch_inverse', 'battements', 'hollow_hold', 'hollow_rocks', 'v_ups', 'tuck_ups', 'hip_raise', 'dead_bug', 'velo', 'pont_fessier', 'rowing_table', 'rowing_supination', 'planche_inversee']);
+  const FACE_DOWN_TOP = new Set(['ytw', 'anges_inverses', 'tirage_sol']);
   const CACHE = {};
   function getDef(id) {
     if (CACHE[id]) return CACHE[id];
@@ -838,6 +841,7 @@
     }));
     d.total = d.frames.reduce((s, f) => s + (f.h || 0) + (f.d || 0), 0);
     d.lab = d.lab || (d.view === 'front' ? (d.top ? 'Vue de dessus' : 'Vue de face') : 'Vue de profil');
+    d.flip = FACE_UP.has(id); d.flipTop = FACE_DOWN_TOP.has(id);
     // cadrage automatique : boîte englobante de toutes les poses (+ accessoires)
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     const grow = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
@@ -1093,6 +1097,9 @@
 
   window.ForgeAnim = {
     staticSVG,
+    pose: (id, t) => Fig.prototype.pose.call({ def: getDef(id) }, t),
+    info: (id) => getDef(id),
+    zones: ZONE,
     mount: (host, id, mus, opt) => new Fig(host, id, mus, opt),
     has: (id) => !!DEFS[id],
     ids: () => Object.keys(DEFS),

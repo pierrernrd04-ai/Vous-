@@ -1,8 +1,8 @@
 // Service worker : l'app fonctionne hors ligne une fois ouverte une première fois.
-const CACHE = 'forge-v2';
+const CACHE = 'forge-v3';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/exercises.js', 'js/foods.js', 'js/program.js', 'js/anim.js', 'js/bodymap.js', 'js/reminders.js', 'js/watch.js', 'js/app.js',
+  'js/exercises.js', 'js/foods.js', 'js/program.js', 'js/anim.js', 'js/bodymap.js', 'js/reminders.js', 'js/watch.js', 'js/app.js', 'js/fig3d.js', 'lib/three.module.min.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
 ];
 self.addEventListener('install', (e) => {

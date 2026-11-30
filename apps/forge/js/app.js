@@ -51,7 +51,7 @@
   const DEF = () => ({
     v: 1,
     profile: { name: '', sex: 'h', age: 30, height: 178, weight: 80, goal: 74, deficit: 500, stepsGoal: 10000, rest: 30, voice: true, sound: true, stride: 0, start: dk(), onb: false },
-    days: {}, weights: [], custom: [], mine: [], done: {}, test: {},
+    days: {}, weights: [], custom: [], mine: [], done: {}, test: {}, sess: {},
     watch: { rem: {}, live: true, end: true, push: false, mifit: false, faceAt: null, synced: 0, saved: [], design: { clock: 'top', a: 'defi', b: 'seance', full: false, accent: 'volt', bg: 'aura' } },
   });
   function load() {
@@ -73,10 +73,24 @@
   const kcalMin = (met) => (met * 3.5 * W()) / 200;
   const kcal3 = (e) => kcalMin(e.met) * 3;
   const bmr = () => { const p = P(); return 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'f' ? -161 : 5); };
-  const stride = () => (+P().stride > 0 ? +P().stride / 100 : (P().height * 0.47) / 100);
-  const WALK_MET = 5.0;
-  const stepsInfo = (n) => { const km = (n * stride()) / 1000, min = (km / 6.5) * 60; return { km, min, kcal: kcalMin(WALK_MET) * min, net: kcalMin(WALK_MET - 1) * min }; };
-  const stepsOf = (k) => Object.values(peek(k).steps).reduce((a, b) => a + (+b || 0), 0);
+  const stride = () => (+P().stride > 0 ? +P().stride / 100 : (P().height * 0.45) / 100);
+  const WALK_KMH = 6, WALK_MET = 4.5; // marche à 6 km/h (Compendium of Physical Activities)
+  /** Calories d'une marche : durée saisie (ou estimée depuis les pas) à 6 km/h. */
+  function walkInfo(steps, min) {
+    const mn = min > 0 ? min : ((steps * stride()) / 1000 / WALK_KMH) * 60;
+    return { steps, min: mn, km: (WALK_KMH * mn) / 60, kcal: kcalMin(WALK_MET) * mn, net: kcalMin(WALK_MET - 1) * mn };
+  }
+  const stepsInfo = (n) => walkInfo(n, 0);
+  const walksOf = (k) => peek(k).walks || [];
+  const legacySteps = (k) => Object.values(peek(k).steps || {}).reduce((a, b) => a + (+b || 0), 0);
+  const stepsOf = (k) => walksOf(k).reduce((a, w) => a + (+w.s || 0), 0) + legacySteps(k);
+  function walkTotals(k) {
+    const t = { steps: 0, min: 0, km: 0, kcal: 0, net: 0 };
+    const add = (x) => { t.steps += x.steps; t.min += x.min; t.km += x.km; t.kcal += x.kcal; t.net += x.net; };
+    walksOf(k).forEach((w) => add(walkInfo(+w.s || 0, +w.m || 0)));
+    const lg = legacySteps(k); if (lg) add(walkInfo(lg, 0));
+    return t;
+  }
   function workoutOf(k) {
     let kc = 0, net = 0, sec = 0;
     for (const s of peek(k).series) { const e = EXM[s.ex]; if (!e) continue; kc += kcalMin(e.met) * s.sec / 60; net += kcalMin(e.met - 1) * s.sec / 60; sec += s.sec; }
@@ -105,15 +119,16 @@
     return { base, kc, p, l, g, fi: 30, sl: 5, su: 50, water, floor };
   }
   function balance(k) {
-    const w = workoutOf(k), st = stepsInfo(stepsOf(k)), ft = foodTotals(k);
+    const w = workoutOf(k), st = walkTotals(k), ft = foodTotals(k);
     const spent = bmr() * 1.2 + w.net + st.net;
     return { inK: ft.kc, spent, bal: ft.kc - spent, w, st, ft };
   }
   const challengeDay = () => clamp(daysBetween(P().start, dk()) + 1, 1, 22);
+  const didTrain = (k) => !!(S.sess && S.sess[k]) || peek(k).series.length > 0;
   function streak() {
     let n = 0, k = dk();
-    if (!peek(k).series.length) k = addDays(k, -1);
-    while (peek(k).series.length) { n++; k = addDays(k, -1); }
+    if (!didTrain(k)) k = addDays(k, -1);
+    while (didTrain(k)) { n++; k = addDays(k, -1); }
     return n;
   }
   const dayLabel = (k) => {
@@ -155,6 +170,32 @@
     el.__fig = window.ForgeAnim.mount(el, e.id, exMus(e), { mini: el.dataset.mini === '1', phase: Math.random(), label: el.dataset.label !== '0' && el.dataset.mini !== '1' });
   }
   function mountFigs(root) { $$('[data-fig]', root).forEach((el) => { if (el.dataset.lazy === '1' && lazyIO) lazyIO.observe(el); else mountFig(el); }); }
+
+  /** 3D (three.js) si disponible, sinon 2D. Le module 3D peut arriver après : on bascule alors en 3D. */
+  function mountBest(host, id, mus, opt = {}) {
+    const w = {
+      inst: null, is3d: false, speed: opt.speed || 1, playing: opt.autoplay !== false, dead: false,
+      play() { this.playing = true; if (this.inst) this.inst.play(); },
+      pause() { this.playing = false; if (this.inst) this.inst.pause(); },
+      toggle() { if (this.playing) this.pause(); else this.play(); return this.playing; },
+      setSpeed(sp) { this.speed = sp; if (this.inst) this.inst.setSpeed(sp); },
+      setView(v) { if (this.inst && this.inst.setView) this.inst.setView(v); },
+      destroy() { this.dead = true; if (this.inst) this.inst.destroy(); },
+    };
+    const try3d = () => {
+      if (w.dead || w.is3d || !window.Forge3D || opt.force2d) return false;
+      const i = window.Forge3D.mount(host, id, mus, Object.assign({}, opt, { speed: w.speed, autoplay: w.playing }));
+      if (!i) return false;
+      if (w.inst) w.inst.destroy();
+      w.inst = i; w.is3d = true; host.classList.add('is3d');
+      return true;
+    };
+    if (!try3d()) {
+      w.inst = window.ForgeAnim.mount(host, id, mus, opt);
+      if (!window.Forge3D && !opt.force2d) window.addEventListener('forge3d-ready', try3d, { once: true });
+    }
+    return w;
+  }
 
   let toastT = 0;
   function toast(msg, icon = 'check') {
@@ -202,6 +243,7 @@
     sheetStack = sheetStack.filter((s) => s !== entry);
     entry.ov.classList.remove('in'); entry.sh.classList.remove('in');
     $$('svg.fig', entry.sh).forEach((s) => s.__fig && s.__fig.destroy());
+    $$('canvas.f3d', entry.sh).forEach((c) => c.__inst && c.__inst.destroy());
     setTimeout(() => { entry.ov.remove(); entry.sh.remove(); }, 420);
     if (!sheetStack.length) document.body.style.overflow = '';
     if (entry.onClose) entry.onClose();
@@ -209,7 +251,7 @@
 
   // ───────────── Routage ─────────────
   const app = $('#app');
-  const NAV = [['home', 'Accueil', 'home'], ['ex', 'Exercices', 'dumb'], ['plan', 'Défi 21 j', 'cal'], ['steps', 'Pas', 'steps'], ['food', 'Nutrition', 'food']];
+  const NAV = [['home', 'Accueil', 'home'], ['ex', 'Exercices', 'dumb'], ['plan', 'Défi 21 j', 'cal'], ['steps', 'Marche', 'steps'], ['food', 'Nutrition', 'food']];
   const route = () => (location.hash.replace(/^#\/?/, '') || 'home').split(/[/?&]/)[0];
   function renderNav() {
     const n = $('#nav'), r = route();
@@ -254,7 +296,7 @@
       <div class="row" style="gap:8px"><button class="icbtn" data-act="go" data-r="watch" aria-label="Montre" style="border-radius:50%;width:42px;height:42px">${ic('watch', 's')}</button><button class="avatar" data-act="go" data-r="me" aria-label="Profil">${P().name ? esc(P().name[0].toUpperCase()) : ic('user', 's')}</button></div></header>
     <div class="stg">
       <section class="card hero" style="--i:0">
-        <div class="fig-wrap"><div data-fig="${heroEx}" data-label="0" style="aspect-ratio:16/11"></div></div>
+        <div class="fig-wrap" id="heroSlot" data-ex="${heroEx}"></div>
         <div class="k">${inChallenge ? `Jour ${cd} / 21 · ${dPlan.phase.n}` : 'Défi terminé 🏆'}</div>
         <h2 style="max-width:62%">${inChallenge ? esc(dPlan.t.n) : 'Relance un nouveau défi'}</h2>
         <div class="meta"><span>${ic('timer', 'xs')} 20 × 3 min</span><span>${ic('flame', 'xs')} ≈ ${fmtN(dPlan.series.reduce((a, s) => a + kcal3(EXM[s.ex]), 0))} kcal</span><span>${ic('steps', 'xs')} ${fmtN(dPlan.steps)} pas</span></div>
@@ -269,6 +311,12 @@
         <button class="ring" data-act="water">${ring(water / t.water, 'var(--cyan)', 60, 7, ic('drop'))}<div><b>${fmtN(water / 1000, 1)} L</b><span>Eau</span></div></button>
       </div>
       <div class="sp"></div>
+      ${journalHtml(k, 2)}
+      <section class="card" style="--i:2">
+        <div class="row sb" style="margin-bottom:4px"><h2>Mes séances</h2><span class="tag volt">${ic('flame', 'xs')} ${streak()} j d'affilée</span></div>
+        <p class="small muted" style="margin:0 0 10px">Touche les jours où tu as fait ta séance.</p>
+        ${calHtml()}
+      </section>
       <button class="card wcard" data-act="go" data-r="watch" style="--i:2">
         <div class="wmini"><canvas id="homeFace" width="432" height="514"></canvas></div>
         <div style="flex:1;min-width:0;text-align:left"><div class="tiny" style="color:var(--volt);font-weight:800;letter-spacing:.06em">REDMI WATCH 6</div><b>Cadran, rappels et notifications</b>
@@ -278,16 +326,13 @@
         <div class="row sb" style="margin-bottom:14px"><h2>Bilan énergétique</h2>${hasFood ? `<span class="tag ${b.bal <= 0 ? 'volt' : 'fire'}">${b.bal <= 0 ? 'Déficit' : 'Surplus'}</span>` : '<span class="tag">Repas à saisir</span>'}</div>
         <div class="bal"><div><b class="num" data-count="${Math.round(b.inK)}">0</b><span>Apports</span></div><i>−</i><div><b class="num" data-count="${Math.round(b.spent)}">0</b><span>Dépense</span></div><i>=</i><div><b class="num" style="color:${!hasFood ? 'var(--dim)' : b.bal <= 0 ? 'var(--volt)' : 'var(--fire)'}">${hasFood ? (b.bal > 0 ? '+' : '') + fmtN(b.bal) : '—'}</b><span>Bilan</span></div></div>
         <hr class="sep"><div class="row sb small"><span class="muted">Séance (${fmtN(w.sec / 60)} min)</span><b>${fmtN(w.kc)} kcal</b></div>
-        <div class="row sb small" style="margin-top:6px"><span class="muted">Marche (${fmtN(b.st.km, 1)} km à 6,5 km/h)</span><b>${fmtN(b.st.kcal)} kcal</b></div>
+        <div class="row sb small" style="margin-top:6px"><span class="muted">Marche (${fmtN(b.st.min)} min · ${fmtN(b.st.km, 1)} km à 6 km/h)</span><b>${fmtN(b.st.kcal)} kcal</b></div>
         <div class="row sb small" style="margin-top:6px"><span class="muted">Graisse estimée brûlée aujourd'hui</span><b style="color:var(--volt)">${hasFood ? `≈ ${fmtN(fat)} g` : 'ajoute tes repas'}</b></div>
         <p class="tiny dim" style="margin:10px 0 0">Dépense = métabolisme de base × 1,2 + calories nettes de la séance et de la marche. Objectif : ${fmtN(t.kc)} kcal/j pour un déficit de ${P().deficit} kcal.</p>
       </section>
       <section class="card" style="--i:3"><div class="quote">${esc(cheer)}</div></section>
-      <section class="card" style="--i:4"><div class="tipcard"><div class="b">${ic('spark')}</div><div><h3 style="margin-bottom:4px">Conseil du coach</h3><div class="small" style="color:#d4d9e1">${esc(PG.TIPS[tipIdx])}</div></div></div></section>
-      <section class="card" style="--i:5">
-        <div class="row sb" style="margin-bottom:12px"><h2>Ta semaine</h2><span class="tag volt">${ic('flame', 'xs')} ${streak()} j d'affilée</span></div>
-        <div class="week">${week.map((d) => { const n = peek(d).series.length; return `<div><i class="${n >= 20 ? 'on' : n ? 'part' : ''} ${d === k ? 'today' : ''}">${n >= 20 ? '✓' : n || ''}</i>${parseDk(d).toLocaleDateString('fr-FR', { weekday: 'narrow' })}</div>`; }).join('')}</div>
-      </section>
+      <section class="card" style="--i:4"><div class="tipcard"><div class="b">${ic('spark')}</div><div><h3 style="margin-bottom:4px">Conseil du coach</h3><div class="small" style="color:var(--tx2)">${esc(PG.TIPS[tipIdx])}</div></div></div></section>
+
       <div class="qa" style="--i:6">
         <button data-act="go" data-r="food"><div class="b" style="background:var(--vio-bg);color:var(--vio)">${ic('plus')}</div>Repas</button>
         <button data-act="go" data-r="steps"><div class="b" style="background:var(--cyan-bg);color:var(--cyan)">${ic('steps')}</div>Ajouter des pas</button>
@@ -295,10 +340,100 @@
       </div>
     </div>`;
   };
-  PAGES.home.after = () => { const cv = $('#homeFace'); if (cv) window.ForgeWatch.render(cv, S.watch.design, faceData(), { ghost: true }).catch(() => {}); };
+  const HERO = { id: null, el: null, inst: null };
+  PAGES.home.after = () => {
+    const cv = $('#homeFace'); if (cv) window.ForgeWatch.render(cv, S.watch.design, faceData(), { ghost: true }).catch(() => {});
+    const slot = $('#heroSlot');
+    if (slot) {
+      const id = slot.dataset.ex;
+      const alive = HERO.inst && HERO.inst.inst && !HERO.inst.inst.disposed;
+      if (HERO.id !== id || !HERO.el || !alive) {
+        if (HERO.inst) HERO.inst.destroy();
+        HERO.el = document.createElement('div'); HERO.el.className = 'herofig'; HERO.id = id;
+        slot.appendChild(HERO.el);
+        HERO.inst = mountBest(HERO.el, id, exMus(EXM[id]), { mini: true, view: 'cinema', label: false, persist: true });
+      } else slot.appendChild(HERO.el);
+    }
+  };
   ACT.go = (el) => { location.hash = '#' + el.dataset.r; };
   ACT.water = () => { const d = day(); d.water = (d.water || 0) + 250; save(); toast(`+250 ml · ${fmtN(d.water / 1000, 2)} L aujourd'hui`, 'drop'); refresh(); };
   ACT.restart = async () => { if (await confirmBox('Nouveau défi', 'Le défi de 21 jours recommence aujourd\'hui. Ton historique est conservé.', 'Recommencer')) { P().start = dk(); S.done = {}; save(); refresh(); toast('Nouveau défi lancé. Jour 1 !', 'bolt'); } };
+
+  // ───────────── CALENDRIER DES SÉANCES ─────────────
+  const SESS_MSG = ['Séance validée, bravo ! 🔥', '+1 ! Ton dos en V se construit 💪', 'Régularité = résultats. Continue ! ⚡', 'Encore un jour gagné 🏆', 'Tu es en feu ! 🔥', 'Fier de toi, champion 💥', 'Une brique de plus vers tes abdos 🧱'];
+  const sessDays = () => Object.keys(S.sess || {}).filter((k) => S.sess[k]).sort();
+  function bestStreak() { let best = 0, cur = 0, prev = null; for (const d of sessDays()) { cur = prev && addDays(prev, 1) === d ? cur + 1 : 1; best = Math.max(best, cur); prev = d; } return best; }
+  function calHtml() {
+    const today = dk(), ym = UI.calMonth || today.slice(0, 7), [y, m] = ym.split('-').map(Number);
+    const first = new Date(y, m - 1, 1), nDays = new Date(y, m, 0).getDate(), offset = (first.getDay() + 6) % 7;
+    let cells = '';
+    for (let i = 0; i < offset; i++) cells += '<span></span>';
+    for (let d = 1; d <= nDays; d++) {
+      const k = `${ym}-${String(d).padStart(2, '0')}`, on = !!(S.sess && S.sess[k]), fut = k > today;
+      cells += `<button class="${on ? 'on' : ''} ${k === today ? 'today' : ''} ${UI.justOn === k ? 'pop' : ''}" ${fut ? 'disabled' : ''} data-act="sessToggle" data-k="${k}" aria-label="${d}${on ? ', séance faite' : ''}">${on ? '<i>🔥</i>' : ''}<b>${d}</b></button>`;
+    }
+    const monthN = sessDays().filter((k) => k.startsWith(ym)).length;
+    const label = first.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    return `<div class="scal">
+      <div class="scal-h"><button data-act="calNav" data-d="-1" aria-label="Mois précédent">${ic('chl', 's')}</button><b>${label}</b><button data-act="calNav" data-d="1" aria-label="Mois suivant" ${ym >= today.slice(0, 7) ? 'disabled' : ''}>${ic('chr', 's')}</button></div>
+      <div class="scal-w">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div>
+      <div class="scal-g">${cells}</div>
+      <div class="scal-s"><div><b>${monthN}</b><span>ce mois-ci</span></div><div><b>${streak()}</b><span>jours d'affilée</span></div><div><b>${Math.max(bestStreak(), streak())}</b><span>record</span></div><div><b>${sessDays().length}</b><span>au total</span></div></div>
+    </div>`;
+  }
+  ACT.sessToggle = (el) => {
+    const k = el.dataset.k; if (k > dk()) return;
+    S.sess = S.sess || {};
+    if (S.sess[k]) { delete S.sess[k]; UI.justOn = null; save(); refresh(); toast('Jour retiré du calendrier', 'minus'); return; }
+    S.sess[k] = 1; UI.justOn = k; save();
+    const r = el.getBoundingClientRect();
+    refresh();
+    const st = streak();
+    toast(`${pick(SESS_MSG)}${st > 1 ? ` · ${st} j d'affilée` : ''}`, 'flame');
+    confetti({ x: r.left + r.width / 2, y: r.top + r.height / 2, n: 70 });
+    setTimeout(() => { UI.justOn = null; }, 900);
+  };
+  ACT.calNav = (el) => {
+    const ym = UI.calMonth || dk().slice(0, 7), [y, m] = ym.split('-').map(Number), d = new Date(y, m - 1 + +el.dataset.d, 1);
+    const nk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (nk > dk().slice(0, 7)) return;
+    UI.calMonth = nk; refresh();
+  };
+
+  // ───────────── SÉRIES FAITES (journal du jour) ─────────────
+  function logManual(id, n) { const d = day(); for (let i = 0; i < n; i++) d.series.push({ ex: id, fmt: EXM[id].fmt, sec: 180, t: Date.now() + i, src: 'm' }); save(); }
+  function unlogOne(id) { const d = day(); for (let i = d.series.length - 1; i >= 0; i--) if (d.series[i].ex === id) { d.series.splice(i, 1); break; } save(); }
+  function logBoxHtml(id) {
+    const e = EXM[id], n = peek(dk()).series.filter((x) => x.ex === id).length, k3 = kcal3(e);
+    return `<div class="row sb"><div><b>J'ai fait cet exercice</b><div class="tiny muted">1 série = 3 min · ${fmtN(k3)} kcal</div></div>${n ? `<span class="tag volt">${n} aujourd'hui</span>` : ''}</div>
+      <div class="logbtns">${[1, 2, 3, 4, 5].map((v) => `<button data-log="${v}"><b>${v}</b><span>série${v > 1 ? 's' : ''}</span></button>`).join('')}</div>
+      ${n ? `<div class="row sb small"><span class="muted">Aujourd'hui : <b style="color:var(--tx)">${n * 3} min</b> · <b style="color:var(--fire)">${fmtN(n * k3)} kcal</b></span><button class="link" data-unlog="1">Retirer 1 série</button></div>` : ''}`;
+  }
+  function dayLog(k) {
+    const by = {}, sc = {}; let sec = 0, kc = 0, n = 0;
+    for (const x of peek(k).series) {
+      const e = EXM[x.ex]; if (!e) continue;
+      const g = (by[x.ex] = by[x.ex] || { ex: x.ex, n: 0, sec: 0, kc: 0 }), kk = (kcalMin(e.met) * x.sec) / 60, w = x.sec / 180;
+      g.n++; g.sec += x.sec; g.kc += kk; sec += x.sec; kc += kk; n++;
+      e.m.p.forEach((m) => { sc[m] = (sc[m] || 0) + 2 * w; }); e.m.s.forEach((m) => { sc[m] = (sc[m] || 0) + w; });
+    }
+    return { groups: Object.values(by).sort((a, b) => b.n - a.n), sec, kc, n, top: Object.entries(sc).sort((a, b) => b[1] - a[1]) };
+  }
+  function journalHtml(k, i = 0) {
+    const L = dayLog(k);
+    if (!L.n) return `<section class="card journal" style="--i:${i}"><div class="row sb"><h2>Ton sport du jour</h2><span class="tag">0 min</span></div><p class="small muted" style="margin:6px 0 12px">Ouvre un exercice et touche <b>1 série</b>, <b>2 séries</b>… FORGE calcule tes minutes de sport, tes calories et le muscle que tu as le plus travaillé.</p><button class="btn sec2 full" data-act="go" data-r="ex">${ic('dumb', 's')} Choisir un exercice</button></section>`;
+    const topM = L.top.slice(0, 4).map((x) => x[0]), secM = L.top.slice(4, 10).map((x) => x[0]);
+    return `<section class="card journal" style="--i:${i}">
+      <div class="row sb"><h2>Ton sport du jour</h2><span class="tag fire">${ic('flame', 'xs')} ${fmtN(L.kc)} kcal</span></div>
+      <div class="jstats"><div><b data-count="${Math.round(L.sec / 60)}">0</b><span>minutes de sport</span></div><div><b>${L.n}</b><span>séries</span></div><div><b style="color:var(--fire)">${fmtN(L.kc)}</b><span>kcal brûlées</span></div></div>
+      <div class="jtop"><div class="jbody">${window.ForgeBody.svg({ p: topM, s: secM }, { labels: false })}</div>
+        <div style="min-width:0"><div class="tiny muted" style="font-weight:800;letter-spacing:.06em">MUSCLE LE PLUS TRAVAILLÉ</div><div class="jm">${esc(MUS[L.top[0][0]])}</div>
+        <div class="mlist">${topM.slice(1).map((m) => `<span class="p">${esc(MUS[m])}</span>`).join('')}${secM.slice(0, 2).map((m) => `<span class="s">${esc(MUS[m])}</span>`).join('')}</div></div></div>
+      <div class="jlist">${L.groups.map((g) => `<div class="jrow"><button class="tx" data-act="openEx" data-id="${g.ex}"><b>${esc(EXM[g.ex].n)}</b><span>${g.n} série${g.n > 1 ? 's' : ''} · ${fmtN(g.sec / 60)} min · ${fmtN(g.kc)} kcal</span></button><button class="icbtn sm" data-act="unlog" data-id="${g.ex}" aria-label="Retirer une série">${ic('minus', 'xs')}</button><button class="icbtn sm" data-act="relog" data-id="${g.ex}" aria-label="Ajouter une série">${ic('plus', 'xs')}</button></div>`).join('')}</div>
+    </section>`;
+  }
+  ACT.unlog = (el) => { unlogOne(el.dataset.id); refresh(); toast('1 série retirée', 'minus'); };
+  ACT.relog = (el) => { logManual(el.dataset.id, 1); refresh(); toast(`+1 série · ${fmtN(kcal3(EXM[el.dataset.id]))} kcal 🔥`, 'flame'); };
 
   // ───────────── BIBLIOTHÈQUE ─────────────
   function filteredEx() {
@@ -324,6 +459,7 @@
   PAGES.ex = () => {
     const counts = Object.fromEntries(CATS.map((c) => [c.id, EX.filter((e) => e.cat === c.id).length]));
     return `<header class="top"><div><div class="sub">Bibliothèque</div><h1>Exercices</h1></div><span class="tag fire">${ic('flame', 'xs')} kcal / 3 min</span></header>
+    ${(() => { const L = dayLog(dk()); return L.n ? `<button class="todaybar" data-act="go" data-r="home"><span class="tb-i">${ic('flame', 's')}</span><span><b>${fmtN(L.sec / 60)} min · ${fmtN(L.kc)} kcal</b><span>${L.n} séries · surtout ${esc(MUS[L.top[0][0]]).toLowerCase()}</span></span>${ic('chr', 's')}</button>` : `<div class="todaybar idle"><span class="tb-i">${ic('dumb', 's')}</span><span><b>Ouvre un exercice</b><span>puis touche « 1 série », « 2 séries »… pour suivre ta journée</span></span></div>`; })()}
     <div class="search">${ic('search', 's')}<input id="q" type="search" placeholder="Pompe, dos, obliques, triceps…" value="${esc(UI.q)}" autocomplete="off"></div>
     <div class="chips" id="cats">
       <button class="chip ${UI.cat === 'all' ? 'on' : ''}" data-act="cat" data-c="all">Tout <span class="n">${EX.length}</span></button>
@@ -352,11 +488,14 @@
     const yt = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(e.n + ' exercice poids du corps technique');
     const body = `
       <div class="row wrap" style="gap:6px;margin-bottom:10px"><span class="tag">${esc(catName(e.cat))}</span>${e.pompe ? '<span class="tag volt">Variante de pompe</span>' : ''}<span class="tag">${lvl(e.lvl)} ${LVL[e.lvl]}</span>${e.eq ? `<span class="tag cyan">${esc(e.eq)}</span>` : ''}</div>
-      <div class="stage"><div id="bigfig" style="position:absolute;inset:0"></div>
-        <div class="reps"><b id="repn">0</b><span>reps</span></div></div>
-      <div class="row sb" style="margin-top:10px"><button class="icbtn" id="pp" aria-label="Pause">${ic('pause', 's')}</button>
-        <span class="tiny dim">Orange = muscles qui travaillent</span>
+      <div class="stage stage3d"><div id="bigfig" style="position:absolute;inset:0"></div>
+        <div class="tag3d"><i></i>3D temps réel</div>
+        <div class="reps"><b id="repn">0</b><span>reps</span></div>
+        <div class="hint">Glisse pour tourner autour du mannequin</div></div>
+      <div class="row sb wrap" style="margin-top:10px;gap:8px"><button class="icbtn" id="pp" aria-label="Pause">${ic('pause', 's')}</button>
+        <div class="viewbar" id="vb"><button data-v="34" class="on">3/4</button><button data-v="profil">Profil</button><button data-v="face">Face</button><button data-v="back">Dos</button><button data-v="top">Dessus</button></div>
         <div class="speed" id="spd"><button data-s="0.5">0,5×</button><button data-s="1" class="on">1×</button><button data-s="1.5">1,5×</button></div></div>
+      <div class="logbox" id="logbox">${logBoxHtml(id)}</div>
       <div class="kpis">
         <div class="kpi fire"><b>${fmtN(k3)}</b><span>kcal / 3 min</span></div>
         <div class="kpi"><b>${fmtN(kcalMin(e.met), 1)}</b><span>kcal / min</span></div>
@@ -380,26 +519,34 @@
           <div class="legend" style="margin-top:8px"><span><i style="background:var(--hot)"></i>Principal</span><span><i style="background:var(--warm);opacity:.75"></i>Secondaire</span></div></div>
         <h3>Muscles principaux</h3><div class="mlist" style="margin-bottom:14px">${musNames(e.m.p).map((m) => `<span class="p">${esc(m)}</span>`).join('')}</div>
         <h3>Muscles secondaires</h3><div class="mlist">${musNames(e.m.s).map((m) => `<span class="s">${esc(m)}</span>`).join('')}</div>
-        <p class="small muted" style="margin-top:14px">Sur l'animation, les segments qui travaillent s'allument en orange : vif pour les muscles principaux, clair pour les secondaires.</p>
+        <p class="small muted" style="margin-top:14px">Sur le mannequin 3D, les muscles qui travaillent s'allument et pulsent en orange vif ; les muscles secondaires sont en orange clair.</p>
       </div>
       <div data-p="v" hidden>
-        <div class="stage" style="margin-bottom:12px"><div id="slowfig" style="position:absolute;inset:0"></div><div class="reps"><b style="font-size:15px">Ralenti</b><span>0,4×</span></div></div>
+        <div class="stage stage3d" style="margin-bottom:12px"><div id="slowfig" style="position:absolute;inset:0"></div><div class="tag3d"><i></i>Vidéo 3D · caméra en orbite</div><div class="reps"><b style="font-size:15px">Ralenti</b><span>0,4×</span></div></div>
         <a class="btn fire full" href="${yt}" target="_blank" rel="noopener">${ic('video', 's')} Voir des démos vidéo sur YouTube</a>
-        <div class="card" style="background:var(--s2);margin-top:14px"><h3>Ce que tu dois sentir</h3><div class="small" style="color:#d4d9e1">Une brûlure progressive dans ${esc(musNames(e.m.p).join(', ').toLowerCase())}. Aucune douleur articulaire : si une articulation pique, passe à la variante plus facile.</div></div>
+        <div class="card" style="background:var(--s2);margin-top:14px"><h3>Ce que tu dois sentir</h3><div class="small" style="color:var(--tx2)">Une brûlure progressive dans ${esc(musNames(e.m.p).join(', ').toLowerCase())}. Aucune douleur articulaire : si une articulation pique, passe à la variante plus facile.</div></div>
         <div class="card" style="background:var(--s2)"><h3>Points clés à vérifier en vidéo</h3><ol class="steps">${e.st.slice(0, 3).map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>
       </div>`;
     const inMine = S.mine.includes(id);
     const foot = `<button class="btn sec2" data-act="toggleMine" data-id="${id}" style="flex:none">${ic(inMine ? 'check' : 'plus', 's')}</button><button class="btn pri full" data-act="solo" data-id="${id}">${ic('play', 's')} Lancer 3 min</button>`;
     const sh = openSheet({ title: esc(e.n), body, foot, full: true });
-    const fig = window.ForgeAnim.mount($('#bigfig', sh), id, exMus(e), { onRep: (r) => { const n = $('#repn', sh); if (n) n.textContent = r; } });
+    const fig = mountBest($('#bigfig', sh), id, exMus(e), { onRep: (r) => { const n = $('#repn', sh); if (n) n.textContent = r; } });
     let slow = null;
+    $('#vb', sh).addEventListener('click', (ev) => { const b = ev.target.closest('[data-v]'); if (!b) return; $$('#vb button', sh).forEach((x) => x.classList.toggle('on', x === b)); fig.setView(b.dataset.v); });
+    $('#logbox', sh).addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-log]'), u = ev.target.closest('[data-unlog]');
+      if (b) { const n = +b.dataset.log; logManual(id, n); b.classList.add('pop'); toast(`+${n} série${n > 1 ? 's' : ''} · ${n * 3} min · ${fmtN(kcal3(e) * n)} kcal 🔥`, 'flame'); confetti({ x: b.getBoundingClientRect().left + b.offsetWidth / 2, y: b.getBoundingClientRect().top, n: 40 }); }
+      else if (u) { unlogOne(id); toast('1 série retirée', 'minus'); }
+      else return;
+      $('#logbox', sh).innerHTML = logBoxHtml(id); refresh();
+    });
     $('#pp', sh).addEventListener('click', (ev) => { const on = fig.toggle(); ev.currentTarget.innerHTML = ic(on ? 'pause' : 'play', 's'); });
     $('#spd', sh).addEventListener('click', (ev) => { const b = ev.target.closest('[data-s]'); if (!b) return; $$('#spd button', sh).forEach((x) => x.classList.toggle('on', x === b)); fig.setSpeed(+b.dataset.s); });
     $('#tabs', sh).addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-t]'); if (!b) return;
       $$('#tabs button', sh).forEach((x) => x.classList.toggle('on', x === b));
       $$('[data-p]', sh).forEach((p) => { p.hidden = p.dataset.p !== b.dataset.t; });
-      if (b.dataset.t === 'v' && !slow) slow = window.ForgeAnim.mount($('#slowfig', sh), id, exMus(e), { speed: 0.4 });
+      if (b.dataset.t === 'v' && !slow) slow = mountBest($('#slowfig', sh), id, exMus(e), { speed: 0.4, view: 'cinema' });
     });
   }
   ACT.toggleMine = (el) => {
@@ -420,6 +567,7 @@
     const startDate = parseDk(P().start);
     return `<header class="top"><div><div class="sub">V-Taper & abdos dessinés</div><h1>Défi 21 jours</h1></div>${ring(doneN / 21, 'var(--volt)', 54, 6, `<b style="position:absolute;inset:0;display:grid;place-items:center;font-size:13px">${doneN}/21</b>`)}</header>
     <div class="stg">
+      <section class="card" style="--i:0"><div class="row sb" style="margin-bottom:4px"><h2>Mes séances</h2><span class="tag volt">${ic('flame', 'xs')} ${streak()} j</span></div><p class="small muted" style="margin:0 0 10px">Un toucher sur un jour = séance faite. Chaque jour compte !</p>${calHtml()}</section>
       <div class="phases" style="--i:0">${PG.PHASES.map((p, i) => `<div class="${cd >= p.days[0] && cd <= p.days[1] ? 'on' : ''}"><b>${i + 1}. ${p.n}</b><span>J${p.days[0]}–J${p.days[1]} · ${p.fmt}</span></div>`).join('')}</div>
       <div class="sp"></div>
       <section class="card" style="--i:1">
@@ -468,7 +616,6 @@
   };
 
   // ───────────── PAS ─────────────
-  const HOURS = Array.from({ length: 19 }, (_, i) => i + 5);
   const WALK_MUS = [['Mollets', 90], ['Quadriceps', 80], ['Fessiers', 75], ['Ischio-jambiers', 70], ['Fléchisseurs de hanche', 60], ['Tibial antérieur', 55], ['Abdos & obliques (stabilisation)', 35], ['Lombaires', 30], ['Épaules (balancier des bras)', 15]];
   function barChart(vals, labels, opt = {}) {
     const w = 340, hgt = opt.h || 150, padB = 20, padT = 14, n = vals.length, gap = 2;
@@ -501,57 +648,71 @@
     svg.addEventListener('click', (e) => { const r = e.target.closest('.hit'); if (r) { show(r); if (onTap) onTap(+r.dataset.i); } });
   }
   PAGES.steps = () => {
-    const k = UI.stepsDay, d = peek(k), n = stepsOf(k), si = stepsInfo(n), goal = P().stepsGoal;
-    const cadence = 6500 / 60 / stride();
-    const hv = HOURS.map((h) => +d.steps[h] || 0);
+    const k = UI.stepsDay, wt = walkTotals(k), goal = P().stepsGoal, walks = walksOf(k), lg = legacySteps(k);
     const week = [...Array(7)].map((_, i) => addDays(dk(), i - 6));
-    const selV = +d.steps[UI.hour] || 0;
-    return `<header class="top"><div><div class="sub">Marche active · 6,5 km/h</div><h1>Pas</h1></div><span class="tag cyan">${fmtN(cadence)} pas/min</span></header>
+    const left = Math.max(0, goal - wt.steps);
+    return `<header class="top"><div><div class="sub">Allure moyenne · 6 km/h</div><h1>Marche</h1></div><span class="tag cyan">${ic('steps', 'xs')} ${fmtN(wt.min)} min</span></header>
     ${daySwitch(k, 'stepsDay')}
     <div class="stg">
-      <section class="card" style="--i:0">
-        <div class="bigstat"><div class="big" style="color:var(--cyan)"><span data-count="${n}">0</span> <small>/ ${fmtN(goal)}</small></div><div class="muted small" style="margin-top:6px">${n >= goal ? '🎯 Objectif atteint, bravo !' : `Encore ${fmtN(goal - n)} pas (≈ ${fmtN(stepsInfo(goal - n).min)} min de marche)`}</div></div>
-        <div style="margin-top:14px">${pbar(n / goal, 'cyan')}</div>
-        <div class="statrow"><div class="stat"><b>${fmtN(si.km, 1)}</b><span>km</span></div><div class="stat"><b>${fmtN(si.min)}</b><span>min de marche</span></div><div class="stat"><b style="color:var(--fire)">${fmtN(si.kcal)}</b><span>kcal brûlées</span></div></div>
+      <section class="card walkhero" style="--i:0">
+        ${ring(wt.steps / goal, 'var(--cyan)', 128, 12, `<div class="rc"><b data-count="${wt.steps}">0</b><span>/ ${fmtN(goal)} pas</span></div>`)}
+        <div class="wstats">
+          <div><b>${fmtN(wt.min)}</b><span>minutes</span></div>
+          <div><b>${fmtN(wt.km, 1)}</b><span>km</span></div>
+          <div><b style="color:var(--fire)">${fmtN(wt.kcal)}</b><span>kcal brûlées</span></div>
+        </div>
+        <div class="wmsg">${wt.steps >= goal ? '🎯 Objectif atteint, bravo !' : wt.steps ? `Plus que ${fmtN(left)} pas, soit ≈ ${fmtN(stepsInfo(left).min)} min de marche 💪` : 'Ajoute ta première marche de la journée 👟'}</div>
       </section>
-      <section class="card" style="--i:1">
-        <h2>Ajouter des pas</h2><p class="small muted" style="margin:0 0 10px">Choisis l'heure, puis saisis tes pas.</p>
-        <div class="hours" id="hours">${HOURS.map((h) => `<button class="${h === UI.hour ? 'on' : ''} ${d.steps[h] ? 'has' : ''}" data-act="hour" data-h="${h}">${h}h<small>${d.steps[h] ? (d.steps[h] >= 1000 ? fmtN(d.steps[h] / 1000, 1) + 'k' : d.steps[h]) : '·'}</small></button>`).join('')}</div>
-        <div class="row sb small" style="margin-top:10px"><span class="muted">${UI.hour}h–${UI.hour + 1}h : <b style="color:var(--tx)">${fmtN(selV)} pas</b> · ${fmtN(stepsInfo(selV).kcal)} kcal</span>${selV ? `<button class="link" data-act="clrHour">Effacer</button>` : ''}</div>
-        <div class="addrow"><input id="stepIn" type="number" inputmode="numeric" placeholder="Nombre de pas" min="0" max="60000"><button class="btn pri" data-act="addSteps">${ic('plus', 's')} Ajouter</button></div>
-        <div class="quick">${[500, 1000, 2000, 5000].map((v) => `<button class="btn sec2 sm" data-act="qSteps" data-v="${v}">+${fmtN(v)}</button>`).join('')}</div>
+      <section class="card" style="--i:1"><h2>Ajouter une marche</h2><p class="small muted" style="margin:2px 0 12px">Tes pas et ta durée : FORGE calcule distance et calories à 6 km/h.</p>
+        <div class="form">
+          <label>Nombre de pas<input id="wSteps" type="number" inputmode="numeric" placeholder="ex. 8000" min="0" max="80000"></label>
+          <label>Durée (minutes)<input id="wMin" type="number" inputmode="numeric" placeholder="ex. 75" min="0" max="600"></label>
+        </div>
+        <div class="chips" id="wDur" style="margin-top:10px">${[10, 20, 30, 45, 60, 90].map((m) => `<button class="chip" data-m="${m}">${m} min</button>`).join('')}</div>
+        <div class="wprev" id="wPv">Saisis tes pas et ta durée</div>
+        <button class="btn pri full" data-act="addWalk">${ic('plus', 's')} Ajouter la marche</button>
       </section>
-      <section class="card" style="--i:2"><div class="row sb" style="margin-bottom:10px"><h2>Pas par heure</h2><span class="tiny dim">touche une barre</span></div>
-        ${barChart(hv, HOURS.map((h) => (h % 3 === 0 ? h + 'h' : '')), { id: 'hrs', color: 'var(--cyan)', sel: HOURS.indexOf(UI.hour), aria: 'Pas par heure' })}</section>
-      <section class="card" style="--i:3"><h2>Muscles travaillés par la marche</h2><p class="small muted" style="margin:0 0 10px">À 6,5 km/h, la marche active sollicite toute la chaîne des jambes et la sangle abdominale qui stabilise le bassin.</p>
+      ${walks.length || lg ? `<section class="card" style="--i:2"><div class="row sb"><h2>Marches du jour</h2><span class="tag cyan">${walks.length + (lg ? 1 : 0)}</span></div>
+        ${walks.map((w, i) => { const x = walkInfo(+w.s || 0, +w.m || 0); return `<div class="witem"><span class="e">🚶</span><div class="tx"><b>${fmtN(w.s)} pas · ${fmtN(x.min)} min</b><span>${fmtN(x.km, 1)} km · <b style="color:var(--fire)">${fmtN(x.kcal)} kcal</b>${w.m ? '' : ' · durée estimée'}</span></div><button class="icbtn" style="width:36px;height:36px" data-act="rmWalk" data-i="${i}" aria-label="Supprimer">${ic('trash', 'xs')}</button></div>`; }).join('')}
+        ${lg ? `<div class="witem"><span class="e">📊</span><div class="tx"><b>${fmtN(lg)} pas (ancienne saisie)</b><span>${fmtN(stepsInfo(lg).kcal)} kcal</span></div><button class="icbtn" style="width:36px;height:36px" data-act="rmLegacy" aria-label="Supprimer">${ic('trash', 'xs')}</button></div>` : ''}</section>` : ''}
+      <section class="card" style="--i:3"><h2>Muscles travaillés par la marche</h2><p class="small muted" style="margin:0 0 10px">À 6 km/h, la marche sollicite toute la chaîne des jambes et la sangle abdominale qui stabilise le bassin.</p>
         <div style="max-width:300px;margin:0 auto 12px">${window.ForgeBody.svg({ p: ['mollets', 'quadriceps', 'fessiers', 'ischios'], s: ['psoas', 'tibial', 'obliques', 'lombaires', 'abdosBas', 'adducteurs'] })}</div>
-        <div><div class="wlist">${WALK_MUS.map(([m, v]) => `<div><div class="row sb tiny" style="margin-bottom:3px"><span>${m}</span><b style="white-space:nowrap">${v} %</b></div>${pbar(v / 100, v >= 60 ? 'fire' : 'cyan')}</div>`).join('')}</div></div></section>
+        <div class="wlist">${WALK_MUS.map(([m, v]) => `<div><div class="row sb tiny" style="margin-bottom:3px"><span>${m}</span><b style="white-space:nowrap">${v} %</b></div>${pbar(v / 100, v >= 60 ? 'fire' : 'cyan')}</div>`).join('')}</div></section>
       <section class="card" style="--i:4"><h2>7 derniers jours</h2><div class="sp"></div>
         ${barChart(week.map(stepsOf), week.map((w) => parseDk(w).toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')), { id: 'wk', goal, color: 'var(--cyan)', aria: 'Pas sur 7 jours' })}</section>
-      <section class="card" style="--i:5"><div class="tipcard"><div class="b" style="background:var(--cyan-bg);color:var(--cyan)">${ic('spark')}</div><div class="small" style="color:#d4d9e1">
-        <b>Le secret des physiques secs :</b> la marche (NEAT) brûle du gras sans fatiguer tes muscles pour les pompes. 10 000 pas à 6,5 km/h ≈ ${fmtN(stepsInfo(10000).kcal)} kcal pour toi. Marche 10 min après chaque repas : glycémie plus stable, moins de stockage.</div></div></section>
+      <section class="card" style="--i:5"><div class="tipcard"><div class="b" style="background:var(--cyan-bg);color:var(--cyan)">${ic('spark')}</div><div class="small" style="color:var(--tx2)">
+        <b>Le secret des physiques secs :</b> la marche brûle du gras sans fatiguer tes muscles pour les pompes. 1 h à 6 km/h ≈ ${fmtN(walkInfo(0, 60).kcal)} kcal pour toi. Marche 10 min après chaque repas : glycémie plus stable, moins de stockage.</div></div></section>
     </div>`;
   };
   PAGES.steps.after = () => {
-    const k = UI.stepsDay, week = [...Array(7)].map((_, i) => addDays(dk(), i - 6));
-    bindChart(app, 'hrs', (i) => { const v = +peek(k).steps[HOURS[i]] || 0; return `${HOURS[i]}h : ${fmtN(v)} pas · ${fmtN(stepsInfo(v).kcal)} kcal`; }, (i) => { UI.hour = HOURS[i]; refresh(); });
+    const week = [...Array(7)].map((_, i) => addDays(dk(), i - 6));
     bindChart(app, 'wk', (i) => `${dayLabel(week[i])} : ${fmtN(stepsOf(week[i]))} pas`);
-    const inp = $('#stepIn'); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ACT.addSteps(); });
-    const hb = $('#hours .on'); if (hb) hb.scrollIntoView({ inline: 'center', block: 'nearest' });
+    const st = $('#wSteps'), mn = $('#wMin'), pv = $('#wPv');
+    const upd = () => {
+      const s0 = +st.value || 0, m0 = +mn.value || 0;
+      if (!s0 && !m0) { pv.innerHTML = 'Saisis tes pas et ta durée'; return; }
+      const x = walkInfo(s0 || Math.round((m0 / 60) * WALK_KMH * 1000 / stride()), m0);
+      pv.innerHTML = `<b>${fmtN(x.kcal)} kcal</b><span>${fmtN(x.km, 1)} km · ${fmtN(x.min)} min${m0 ? '' : ' (estimée)'}${s0 ? '' : ` · ≈ ${fmtN(x.steps)} pas`}</span>`;
+      pv.classList.remove('bump'); void pv.offsetWidth; pv.classList.add('bump');
+    };
+    st.addEventListener('input', upd); mn.addEventListener('input', upd);
+    $('#wDur').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; mn.value = b.dataset.m; $$('#wDur .chip').forEach((x) => x.classList.toggle('on', x === b)); upd(); });
+    [st, mn].forEach((x) => x.addEventListener('keydown', (e) => { if (e.key === 'Enter') ACT.addWalk(); }));
   };
-  function addStepsVal(v) {
-    v = Math.round(+v); if (!v || v < 0) return toast('Saisis un nombre de pas', 'info');
-    const d = day(UI.stepsDay); const before = stepsOf(UI.stepsDay);
-    d.steps[UI.hour] = Math.min(60000, (+d.steps[UI.hour] || 0) + v); save();
-    const after = stepsOf(UI.stepsDay);
-    if (before < P().stepsGoal && after >= P().stepsGoal) { toast(`Objectif de ${fmtN(P().stepsGoal)} pas atteint ! 🎯`, 'trophy'); confetti(); }
-    else toast(`+${fmtN(v)} pas à ${UI.hour}h · ${fmtN(stepsInfo(v).kcal)} kcal`, 'steps');
+  ACT.addWalk = () => {
+    let s0 = Math.round(+$('#wSteps').value || 0); const m0 = Math.round(+$('#wMin').value || 0);
+    if (!s0 && !m0) return toast('Saisis tes pas et/ou ta durée', 'info');
+    if (s0 > 80000 || m0 > 600) return toast('Valeurs trop grandes', 'info');
+    if (!s0) s0 = Math.round((m0 / 60) * WALK_KMH * 1000 / stride());
+    const d = day(UI.stepsDay), before = stepsOf(UI.stepsDay);
+    d.walks = d.walks || []; d.walks.push({ s: s0, m: m0, t: Date.now() }); save();
+    const x = walkInfo(s0, m0);
+    if (before < P().stepsGoal && stepsOf(UI.stepsDay) >= P().stepsGoal) { toast(`Objectif de ${fmtN(P().stepsGoal)} pas atteint ! 🎯`, 'trophy'); confetti(); }
+    else { toast(`+${fmtN(s0)} pas · ${fmtN(x.kcal)} kcal 🔥`, 'steps'); confetti({ n: 50 }); }
     refresh();
-  }
-  ACT.addSteps = () => addStepsVal($('#stepIn').value);
-  ACT.qSteps = (el) => addStepsVal(el.dataset.v);
-  ACT.hour = (el) => { UI.hour = +el.dataset.h; refresh(); };
-  ACT.clrHour = () => { const d = day(UI.stepsDay); delete d.steps[UI.hour]; save(); refresh(); };
+  };
+  ACT.rmWalk = (el) => { day(UI.stepsDay).walks.splice(+el.dataset.i, 1); save(); refresh(); toast('Marche supprimée', 'trash'); };
+  ACT.rmLegacy = () => { day(UI.stepsDay).steps = {}; save(); refresh(); toast('Ancienne saisie supprimée', 'trash'); };
   function daySwitch(k, key) {
     return `<div class="daysw"><button data-act="dayNav" data-k="${key}" data-d="-1" aria-label="Jour précédent">${ic('chl', 's')}</button><b>${esc(dayLabel(k))}</b><button data-act="dayNav" data-k="${key}" data-d="1" aria-label="Jour suivant" ${k >= dk() ? 'disabled style="opacity:.25"' : ''}>${ic('chr', 's')}</button></div>`;
   }
@@ -778,7 +939,7 @@
         <div class="kv"><span class="muted">Objectif calorique</span><b style="color:var(--vio)">${fmtN(t.kc)} kcal</b></div>
         <div class="kv"><span class="muted">Protéines (2 g/kg)</span><b>${t.p} g</b></div>
         <div class="kv"><span class="muted">Eau</span><b>${fmtN(t.water / 1000, 2)} L</b></div>
-        <div class="kv"><span class="muted">Foulée à 6,5 km/h</span><b>${fmtN(stride() * 100)} cm · ${fmtN(1000 / stride())} pas/km</b></div>
+        <div class="kv"><span class="muted">Foulée à 6 km/h</span><b>${fmtN(stride() * 100)} cm · ${fmtN(1000 / stride())} pas/km</b></div>
         <div class="kv"><span class="muted">20 séries de pompes classiques</span><b>≈ ${fmtN(kcal3(EXM.pompe_classique) * 20)} kcal</b></div>
       </section>
       <section class="card" style="--i:3"><h2>Badges</h2><div class="sp"></div><div class="badges">${badges().map(([e, n, on]) => `<div class="badge ${on ? 'on' : ''}"><i>${e}</i>${n}</div>`).join('')}</div></section>
@@ -800,7 +961,7 @@
         <div class="sp"></div><button class="btn pri full" data-act="saveProfile">Enregistrer le profil</button>
       </section>
       <section class="card" style="--i:5"><h2>Sur ton iPhone</h2>
-        <div class="col small" style="margin-top:8px;color:#d4d9e1"><div class="ins">${ic('share', 's')}<span>Dans Safari : touche <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>.</span></div><div class="ins">${ic('bolt', 's')}<span>L'app s'ouvre en plein écran et fonctionne hors ligne.</span></div><div class="ins">${ic('heart', 's')}<span>Tes données restent sur ton téléphone. Exporte-les de temps en temps.</span></div></div>
+        <div class="col small" style="margin-top:8px;color:var(--tx2)"><div class="ins">${ic('share', 's')}<span>Dans Safari : touche <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>.</span></div><div class="ins">${ic('bolt', 's')}<span>L'app s'ouvre en plein écran et fonctionne hors ligne.</span></div><div class="ins">${ic('heart', 's')}<span>Tes données restent sur ton téléphone. Exporte-les de temps en temps.</span></div></div>
         <div class="sp"></div><div class="row"><button class="btn sec2 full" data-act="export">${ic('dl', 's')} Exporter</button><button class="btn sec2 full" data-act="import">${ic('ul', 's')} Importer</button></div>
         <div class="sp"></div><button class="btn ghost full" data-act="reset" style="color:var(--bad)">${ic('trash', 's')} Tout effacer</button>
       </section>
@@ -904,7 +1065,7 @@
       <div class="pl-cheer" id="plCheer"><span>${esc(pick(PG.CHEERS))}</span></div>
       <div class="pl-ctl"><button class="icbtn" data-pl="prev" aria-label="Série précédente">${ic('prev', 's')}</button><button class="icbtn lg pri" data-pl="pause" id="plPause" aria-label="Pause">${ic(PL.paused ? 'play' : 'pause', 'l')}</button><button class="icbtn" data-pl="next" aria-label="Série suivante">${ic('next', 's')}</button></div>`;
     if (PL.fig) PL.fig.destroy();
-    PL.fig = window.ForgeAnim.mount($('#plFig', PL.el), e.id, exMus(e), { label: false });
+    PL.fig = mountBest($('#plFig', PL.el), e.id, exMus(e), { label: false, view: '34' });
     if (PL.paused) PL.fig.pause();
   }
   function plHeader() {
@@ -993,6 +1154,7 @@
     const n = PL.logged.length, kc = sessionKcal(), min = PL.logged.reduce((a, i) => a + 3, 0);
     if (PL.opt.planDay && (n >= 16 || peek(dk()).series.length >= 20)) S.done[PL.opt.planDay] = dk();
     if (PL.opt.planDay) delete S.resume;
+    if (n >= 10) { S.sess = S.sess || {}; S.sess[dk()] = 1; }
     save();
     const cnt = {}; PL.logged.forEach((i) => { const e = EXM[PL.q[i].ex]; e.m.p.forEach((m) => { cnt[m] = (cnt[m] || 0) + 2; }); e.m.s.forEach((m) => { cnt[m] = (cnt[m] || 0) + 1; }); });
     const sorted = Object.entries(cnt).sort((a, b) => b[1] - a[1]);
@@ -1048,13 +1210,14 @@
   }
 
   // ───────────── Confettis ─────────────
-  function confetti() {
+  function confetti(o = {}) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const c = document.createElement('canvas'); c.id = 'confetti'; document.body.appendChild(c);
     const x = c.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
     c.width = innerWidth * dpr; c.height = innerHeight * dpr; x.scale(dpr, dpr);
-    const cols = ['#d4ff3f', '#ff6a3d', '#3dd8ff', '#ffffff', '#a78bfa'];
-    const ps = Array.from({ length: 150 }, () => ({ x: innerWidth / 2 + (Math.random() - 0.5) * 120, y: innerHeight * 0.35, vx: (Math.random() - 0.5) * 13, vy: -Math.random() * 15 - 4, r: Math.random() * 6 + 4, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, c: pick(cols) }));
+    const cols = ['#ff8a00', '#ff4d2e', '#ff2d78', '#06b6d4', '#7c5cff', '#16a34a', '#ffd23f'];
+    const ox = o.x != null ? o.x : innerWidth / 2, oy = o.y != null ? o.y : innerHeight * 0.35, small = o.n && o.n < 100;
+    const ps = Array.from({ length: o.n || 150 }, () => ({ x: ox + (Math.random() - 0.5) * (small ? 30 : 120), y: oy, vx: (Math.random() - 0.5) * (small ? 9 : 13), vy: -Math.random() * (small ? 10 : 15) - 3, r: Math.random() * 6 + 4, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, c: pick(cols) }));
     const t0 = performance.now();
     const step = (t) => {
       const k = (t - t0) / 1000; x.clearRect(0, 0, innerWidth, innerHeight);
@@ -1075,7 +1238,7 @@
       <div style="height:170px;margin:0 -8px 6px" id="onbFig"></div>
       <div class="feat"><div class="b" style="background:var(--volt-bg);color:var(--volt)">${ic('dumb')}</div><div><b>80 exercices animés</b><span>28 variantes de pompes, fiches, muscles, calories</span></div></div>
       <div class="feat"><div class="b" style="background:var(--fire-bg);color:var(--fire)">${ic('timer')}</div><div><b>Séances de 20 × 3 min guidées</b><span>Chrono, coach vocal, encouragements</span></div></div>
-      <div class="feat"><div class="b" style="background:var(--cyan-bg);color:var(--cyan)">${ic('steps')}</div><div><b>Pas heure par heure à 6,5 km/h</b><span>Calories et muscles de la marche</span></div></div>
+      <div class="feat"><div class="b" style="background:var(--cyan-bg);color:var(--cyan)">${ic('steps')}</div><div><b>Marche à 6 km/h</b><span>Pas + minutes = calories et muscles</span></div></div>
       <div class="feat"><div class="b" style="background:var(--vio-bg);color:var(--vio)">${ic('food')}</div><div><b>Calories et micronutriments</b><span>Skyr, belVita, jambon, œufs, légumes déjà prêts</span></div></div>
       <h3 style="margin:18px 0 10px">Pour des calories justes</h3>
       <div class="form">
@@ -1113,7 +1276,7 @@
       case 'vacuum': return ['Vacuum du matin', '5 × 20 s à jeun : expire tout, rentre le nombril vers la colonne.'];
       case 'pdj': return ['Petit-déjeuner', `Skyr 130 g + 2 belVita ≈ ${fmtN(pdj)} kcal. Note-le en un geste dans FORGE.`];
       case 'eau': return ['Hydratation 💧', `Un grand verre d'eau (250 ml). Objectif : ${fmtN(t.water / 1000, 1)} L aujourd'hui.`];
-      case 'marche': return ['Pause marche', `5 min à 6,5 km/h ≈ ${fmtN(6500 / 60 * 5 / stride() / 10) * 10} pas et ${fmtN(stepsInfo(6500 / 60 * 5 / stride()).kcal)} kcal.`];
+      case 'marche': return ['Pause marche', `10 min à 6 km/h ≈ ${fmtN(Math.round(1000 / stride() / 10) * 10)} pas et ${fmtN(walkInfo(0, 10).kcal)} kcal.`];
       case 'dej': return ['Déjeuner', 'Moitié légumes, une portion de protéines. Pense à noter ton repas.'];
       case 'diner': return ['Dîner', 'Léger et protéiné. Doucement sur le sel : sauce soja et jambon.'];
       case 'bilan': return ['Bilan du soir', `20 séries et ${fmtN(P().stepsGoal)} pas : c'est fait ? Ouvre FORGE pour voir ton bilan.`];
@@ -1154,7 +1317,7 @@
     return out.sort((a, b) => (a.hm < b.hm ? -1 : 1));
   }
   function faceData() {
-    const k = dk(), cd = Math.min(challengeDay(), 21), p = PG.day(cd), t = targets(), ft = foodTotals(k), n = stepsOf(k), si = stepsInfo(n), w = workoutOf(k);
+    const k = dk(), cd = Math.min(challengeDay(), 21), p = PG.day(cd), t = targets(), ft = foodTotals(k), n = stepsOf(k), si = walkTotals(k), w = workoutOf(k);
     const heroId = (p.series.find((s) => ['pecs', 'epaules', 'bras', 'dos'].includes(EXM[s.ex].cat) && EXM[s.ex].pompe && s.fmt !== 'test') || { ex: 'pompe_classique' }).ex, he = EXM[heroId];
     const st = window.ForgeAnim.staticSVG(heroId, exMus(he), 0.12);
     const ws = S.weights.slice().sort((a, b) => (a.d < b.d ? -1 : 1)), last = ws[ws.length - 1];

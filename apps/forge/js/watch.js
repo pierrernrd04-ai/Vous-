@@ -189,7 +189,7 @@
     pas(c, b, D, T, full) {
       card(c, b, T);
       const x = b.x + 22, s = D.steps;
-      label(c, 'Pas · 6,5 km/h', x, b.y + 34, T);
+      label(c, 'Marche · 6 km/h', x, b.y + 34, T);
       const w1 = text(c, nf(s.n), x - 2, b.y + (full ? 120 : 92), { size: full ? 76 : 54, weight: 900, color: '#3dd8ff' });
       text(c, `/ ${nf(s.goal)}`, x + w1 + 8, b.y + (full ? 120 : 92), { size: 20, weight: 750, color: T.mut });
       bar(c, x, b.y + (full ? 150 : 110), b.w - 44, 10, s.n / s.goal, '#3dd8ff');
