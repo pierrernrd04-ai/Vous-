@@ -88,6 +88,24 @@ class Warp:
         self.d[y0:y1, x0:x1, 0] += g * v[0]
         self.d[y0:y1, x0:x1, 1] += g * v[1]
 
+    def push_set(self, centers, vecs, sigma):
+        centers, vecs = np.asarray(centers, np.float32), np.asarray(vecs, np.float32)
+        r = 3 * sigma
+        x0, y0 = np.maximum(0, (centers.min(0) - r).astype(int))
+        x1 = min(self.w, int(centers[:, 0].max() + r) + 1)
+        y1 = min(self.h, int(centers[:, 1].max() + r) + 1)
+        if x0 >= x1 or y0 >= y1:
+            return
+        xs = np.arange(x0, x1, dtype=np.float32)
+        ys = np.arange(y0, y1, dtype=np.float32)
+        num = np.zeros((y1 - y0, x1 - x0, 2), np.float32)
+        den = np.zeros((y1 - y0, x1 - x0), np.float32)
+        for c, v in zip(centers, vecs):
+            g = np.exp(-((ys[:, None] - c[1]) ** 2 + (xs[None, :] - c[0]) ** 2) / (2 * sigma * sigma))
+            num += g[..., None] * v
+            den += g
+        self.d[y0:y1, x0:x1] += num / np.maximum(den, 1.0)[..., None]
+
     def apply(self, img):
         if not np.any(self.d):
             return img
@@ -127,13 +145,6 @@ def detect(img, cible="auto"):
     mpimg = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
     h, w = img.shape[:2]
 
-    opts = vision.FaceLandmarkerOptions(
-        base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "face_landmarker.task")), num_faces=6
-    )
-    with vision.FaceLandmarker.create_from_options(opts) as det:
-        r = det.detect(mpimg)
-        faces = [np.array([[p.x * w, p.y * h] for p in lm], np.float32) for lm in r.face_landmarks]
-
     opts = vision.PoseLandmarkerOptions(
         base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "pose_landmarker_full.task")),
         output_segmentation_masks=True, num_poses=4,
@@ -144,21 +155,53 @@ def detect(img, cible="auto"):
         vises = [np.array([p.visibility for p in lm], np.float32) for lm in r.pose_landmarks]
         pmasks = [m.numpy_view().astype(np.float32).reshape(h, w) for m in (r.segmentation_masks or [])]
 
+    opts = vision.FaceLandmarkerOptions(
+        base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "face_landmarker.task")), num_faces=6,
+        min_face_detection_confidence=0.3, min_face_presence_confidence=0.3,
+    )
+    faces = []
+
+    def add_faces(x0, y0, x1, y1, fdet):
+        x0, y0, x1, y1 = max(0, int(x0)), max(0, int(y0)), min(w, int(x1)), min(h, int(y1))
+        x1, y1 = x0 + (x1 - x0) // 4 * 4, y0 + (y1 - y0) // 4 * 4  # largeur multiple de 4 (sinon plantage)
+        if x1 - x0 < 40 or y1 - y0 < 40:
+            return
+        buf = np.ascontiguousarray(rgb[y0:y1, x0:x1])
+        crop = mp.Image(image_format=mp.ImageFormat.SRGB, data=buf)
+        for lm in fdet.detect(crop).face_landmarks:
+            F = np.array([[p.x * (x1 - x0) + x0, p.y * (y1 - y0) + y0] for p in lm], np.float32)
+            fw = np.linalg.norm(F[234] - F[454])
+            if not np.all(np.isfinite(F)) or fw < 16:
+                continue
+            if all(np.linalg.norm(G[1] - F[1]) > 0.4 * fw for G in faces):
+                faces.append(F)
+
+    with vision.FaceLandmarker.create_from_options(opts) as fdet:
+        add_faces(0, 0, w, h, fdet)
+        # Visages ratés sur l'image entière : on recherche autour de chaque tête puis par moitiés d'image.
+        for P in poses:
+            size = max(3.0 * np.linalg.norm(P[7] - P[8]), 0.9 * np.linalg.norm(P[11] - P[12]), 64)
+            add_faces(P[0][0] - size, P[0][1] - size, P[0][0] + size, P[0][1] + size, fdet)
+        add_faces(0, 0, 0.6 * w, h, fdet)
+        add_faces(0.4 * w, 0, w, h, fdet)
+
     opts = vision.ImageSegmenterOptions(
         base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "selfie_multiclass_256x256.tflite")),
         output_category_mask=True,
     )
     with vision.ImageSegmenter.create_from_options(opts) as det:
-        cat = det.segment(mpimg).category_mask.numpy_view().reshape(h, w)
+        cat = det.segment(mpimg).category_mask.numpy_view().reshape(h, w).copy()  # copie : mémoire libérée après
 
     # Choix de la personne à retoucher.
     def pick(items, xkey, size):
         if not items:
             return None
+        sizes = np.array([size(i) for i in items])
+        main = [k for k in range(len(items)) if sizes[k] >= 0.6 * sizes.max()]  # pas l'arrière-plan
         if cible == "gauche":
-            return int(np.argmin([xkey(i) for i in items]))
+            return min(main, key=lambda k: xkey(items[k]))
         if cible == "droite":
-            return int(np.argmax([xkey(i) for i in items]))
+            return max(main, key=lambda k: xkey(items[k]))
         return int(np.argmax([size(i) for i in items]))  # auto : la plus grande
 
     fi = pick(faces, lambda F: F[1][0], lambda F: np.linalg.norm(F[234] - F[454]))
@@ -175,7 +218,8 @@ def detect(img, cible="auto"):
             other = np.maximum(other, (m > 0.5).astype(np.float32))
     for i, F in enumerate(faces):
         if i != fi:
-            cv2.fillConvexPoly(other, cv2.convexHull(F.astype(np.int32)), 1.0)
+            hull = cv2.convexHull(np.clip(F, [-w, -h], [2 * w, 2 * h]).astype(np.int32))
+            cv2.fillPoly(other, [hull], 1.0)
     seg_person = (cat != 0).astype(np.float32)
     alone = len(faces) <= 1 and len(poses) <= 1
     if not alone:
@@ -280,6 +324,64 @@ def face_geometry(F):
     return top, axis, normal, width
 
 
+PAIRS = [(234, 454)] + list(zip(JAW_L, JAW_R))
+PROFILE = os.path.join(HERE, "profils", "visage.json")
+
+
+def face_profile(F):
+    """Largeurs du visage à chaque hauteur (pommettes -> menton), divisées par l'écart entre les yeux."""
+    eyes = float(np.linalg.norm(F[33] - F[263]))
+    return [float(np.linalg.norm(F[a] - F[b]) / eyes) for a, b in PAIRS]
+
+
+def load_profile(path):
+    """Charge (ou crée à partir d'une photo) le profil de visage de référence."""
+    import json
+
+    ref_img = os.path.join(os.path.dirname(PROFILE), "reference.jpg")
+    if path and not path.lower().endswith(".json"):
+        img = load_image(path)
+        F = detect(img, REF_CIBLE)["face"]
+        if F is None:
+            sys.exit(f"Aucun visage trouvé sur la photo de référence {path}")
+        os.makedirs(os.path.dirname(PROFILE), exist_ok=True)
+        cv2.imwrite(ref_img, img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        with open(PROFILE, "w") as f:
+            json.dump({"largeurs": face_profile(F), "points": F.tolist()}, f)
+    path = path if path and path.lower().endswith(".json") else PROFILE
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        data = json.load(f)
+    ref = {"largeurs": data["largeurs"], "F": np.array(data["points"], np.float32)}
+    ref["img"] = load_image(ref_img) if os.path.exists(ref_img) else None
+    return ref
+
+
+REF_CIBLE = "gauche"
+
+
+def warp_face_to_profile(warp, F, ref, s, other, max_slim=0.16):
+    ref = ref["largeurs"]
+    """Rapproche le contour du visage de celui de la photo de référence (on ne fait qu'affiner)."""
+    top, axis, normal, fw = face_geometry(F)
+    cur = face_profile(F)
+    sigma = 0.10 * fw
+    pts, vecs, report = [], [], []
+    for (a, b), rw, cw in zip(PAIRS, ref, cur):
+        slim = float(np.clip(1 - rw / cw, 0, max_slim)) * s
+        report.append(slim)
+        for idx in (a, b):
+            p = F[idx]
+            sd = float(np.dot(p - top, normal))
+            inward = -np.sign(sd) * normal
+            k = 0.3 if blocked(other, p, -inward, [0.06 * fw, 0.14 * fw, 0.24 * fw]) else 1.0
+            pts.append(p + inward * 0.3 * sigma)
+            vecs.append(inward * slim * 0.5 * float(np.linalg.norm(F[a] - F[b])) * k)
+    warp.push_set(pts, vecs, sigma)
+    return report
+
+
 def warp_face(warp, F, s, other):
     top, axis, normal, fw = face_geometry(F)
     sigma = 0.11 * fw
@@ -321,6 +423,45 @@ def cheek_hollow_mask(shape, F, fw):
         d = np.hypot(xx - tip[0], yy - tip[1]) / (np.linalg.norm(edge - tip) + 1e-6)
         m = np.maximum(m, tri * np.clip(d, 0, 1) ** 1.3)
     return cv2.GaussianBlur(m, (0, 0), 0.055 * fw)
+
+
+def cheek_zone(shape, F, fw):
+    """Zone des joues (sous la pommette jusqu'à la mâchoire), hors yeux, nez et bouche."""
+    m = np.zeros(shape[:2], np.float32)
+    for top, mid, low, jaw, mouth in ((93, 132, 58, 172, 61), (323, 361, 288, 397, 291)):
+        M = F[mouth]
+        poly = [F[top], F[mid], F[low], F[jaw], F[jaw] + (M - F[jaw]) * 0.45,
+                F[mid] + (M - F[mid]) * 0.6, F[top] + (M - F[top]) * 0.45]
+        cv2.fillPoly(m, [np.round(poly).astype(np.int32)], 1.0, cv2.LINE_AA)
+    return cv2.GaussianBlur(m, (0, 0), 0.05 * fw)
+
+
+def transfer_cheek_shading(img, F, face_skin, ref, s):
+    """Reporte le relief ombre/lumière des joues de la photo de référence (recalé sur les points du visage)."""
+    if ref is None or ref.get("img") is None:
+        return img
+    h, w = img.shape[:2]
+    RF, Rimg = ref["F"], ref["img"]
+    fw = float(np.linalg.norm(F[234] - F[454]))
+    rfw = float(np.linalg.norm(RF[234] - RF[454]))
+    M, _ = cv2.estimateAffine2D(RF, F)
+    if M is None:
+        return img
+
+    def norm_luma(im, pts, width):
+        L = cv2.cvtColor(im, cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32)
+        Ls = cv2.GaussianBlur(L, (0, 0), 0.03 * width)
+        mask = np.zeros(L.shape, np.uint8)
+        cv2.fillPoly(mask, [cv2.convexHull(pts.astype(np.int32))], 1)
+        return Ls / max(float(np.median(Ls[mask > 0])), 1.0)
+
+    nr = cv2.warpAffine(norm_luma(Rimg, RF, rfw), M, (w, h), flags=cv2.INTER_LINEAR, borderValue=1.0)
+    nc = norm_luma(img, F, fw)
+    ratio = np.clip(nr / np.maximum(nc, 1e-3), 0.70, 1.0)  # on ne fait qu'assombrir (creux)
+    zone = cheek_zone(img.shape, F, fw) * cv2.GaussianBlur(face_skin, (0, 0), 0.02 * fw)
+    gain = 1 - (1 - ratio) * zone * min(s, 1.5)
+    gain = cv2.GaussianBlur(gain, (0, 0), 0.015 * fw)
+    return np.clip(img.astype(np.float32) * gain[..., None], 0, 255).round().astype(np.uint8)
 
 
 def shade_face(img, F, face_skin, body_skin, s):
@@ -474,7 +615,8 @@ def shade_body(img, G, person, skin, s):
 
 
 # ----------------------------------------------------------------------------- pipeline
-def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debug=False, log=print, cible="auto"):
+def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debug=False, log=print, cible="auto",
+            ref=None):
     h, w = img.shape[:2]
     det = detect(img, cible)
     other = det["other"]
@@ -488,7 +630,12 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
     # 1) Déformations (une seule passe de rééchantillonnage pour garder la netteté).
     warp = Warp(h, w)
     if F is not None and visage > 0:
-        warp_face(warp, F, visage, other)
+        slim = warp_face_to_profile(Warp(h, w), F, ref, visage, other) if ref is not None else [0]
+        if np.mean(slim) > 0.03:  # la référence est nettement plus fine : on s'y aligne
+            warp_face_to_profile(warp, F, ref, visage, other)
+            log("Affinage vers la photo de référence : " + " ".join(f"{v * 100:.0f}%" for v in slim))
+        else:  # même forme que la référence : affinage standard
+            warp_face(warp, F, visage, other)
     if G is not None:
         if taille > 0:
             warp_waist(warp, G, person, taille, other)
@@ -517,7 +664,11 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
 
     # 2) Modelage ombre / lumière.
     if F2 is not None and joues > 0:
-        out = shade_face(out, F2, face_skin2, skin2, joues)
+        if ref is not None and ref.get("img") is not None:
+            out = transfer_cheek_shading(out, F2, face_skin2, ref, joues)
+            out = shade_face(out, F2, face_skin2, skin2, 0.5 * joues)  # creux léger en complément
+        else:
+            out = shade_face(out, F2, face_skin2, skin2, joues)
     if G is not None and abdos > 0:
         P2 = move_pts(P)
         G2 = body_geometry(P2, vis, h, w) or G
@@ -561,15 +712,28 @@ def main():
     for k, hlp in (("visage", "affinage du visage"), ("joues", "joues creusées + mâchoire"),
                    ("epaules", "épaules plus larges / dos carré"), ("taille", "taille affinée, graisse estompée"),
                    ("abdos", "définition des abdos / du dos")):
-        ap.add_argument("--" + k, type=float, default=1.0, help=hlp + " (défaut 1.0)")
+        ap.add_argument("--" + k, type=float, default=None, help=hlp + " (défaut 1.0)")
     ap.add_argument("--personne", choices=["auto", "gauche", "droite"], default="auto",
                     help="qui retoucher s'il y a plusieurs personnes (défaut : la plus grande)")
+    ap.add_argument("--reference", help="photo (ou .json) dont il faut reprendre la forme du visage ; "
+                    "elle est mémorisée et réutilisée automatiquement ensuite")
+    ap.add_argument("--ref-personne", choices=["auto", "gauche", "droite"], default="gauche")
+    ap.add_argument("--sans-reference", action="store_true", help="ignorer le profil mémorisé")
     ap.add_argument("--debug", action="store_true", help="enregistre aussi une image avec les points détectés")
     a = ap.parse_args()
 
+    global REF_CIBLE
+    REF_CIBLE = a.ref_personne
+    ref = None if a.sans_reference else load_profile(a.reference)
+    if ref is not None:
+        print("Profil de visage de référence utilisé.")
+    for k in ("visage", "epaules", "taille", "abdos"):
+        setattr(a, k, 1.0 if getattr(a, k) is None else getattr(a, k))
+    if a.joues is None:
+        a.joues = 1.0
     img = load_image(a.image)
     out, dbg = retouch(img, a.visage * a.force, a.joues * a.force, a.epaules * a.force,
-                       a.taille * a.force, a.abdos * a.force, a.debug, cible=a.personne)
+                       a.taille * a.force, a.abdos * a.force, a.debug, cible=a.personne, ref=ref)
     base = os.path.splitext(a.output or a.image)[0]
     if base.endswith("_retouche"):
         base = base[: -len("_retouche")]

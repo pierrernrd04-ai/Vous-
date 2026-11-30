@@ -18,5 +18,15 @@ python3 retouche/retouche.py photo.jpg --force 1.5    # plus marqué (0 = rien, 
 python3 retouche/retouche.py photo.jpg --abdos 1.8 --taille 0.7 --debug
 ```
 
+### Photo de référence (visage)
+
+```bash
+python3 retouche/retouche.py photo.jpg --reference ma_meilleure_photo.jpg --ref-personne gauche
+```
+
+La forme du visage et le modelage des joues (ombre sous les pommettes) de la photo de référence sont mémorisés
+dans `retouche/profils/` (non versionné), puis réutilisés automatiquement sur les photos suivantes
+(`--sans-reference` pour s'en passer). S'il y a plusieurs personnes : `--personne gauche|droite`.
+
 Les modèles sont téléchargés automatiquement dans `retouche/models/`. Ce dossier n'est pas versionné.
 La sortie est enregistrée sans métadonnées EXIF.
