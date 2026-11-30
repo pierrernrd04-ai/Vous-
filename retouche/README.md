@@ -24,7 +24,9 @@ python3 retouche/retouche.py photo.jpg --abdos 1.8 --taille 0.7 --debug
 python3 retouche/retouche.py photo.jpg --reference ma_meilleure_photo.jpg --ref-personne gauche
 ```
 
-La forme du visage et le modelage des joues (ombre sous les pommettes) de la photo de référence sont mémorisés
+Avec une référence, plus aucun affinage générique : le visage est seulement rapproché de celui de la référence
+(largeurs des pommettes au menton, puis modelage ombre/lumière des joues et de la mâchoire).
+La forme du visage et le modelage de la photo de référence sont mémorisés
 dans `retouche/profils/` (non versionné), puis réutilisés automatiquement sur les photos suivantes
 (`--sans-reference` pour s'en passer). S'il y a plusieurs personnes : `--personne gauche|droite`.
 

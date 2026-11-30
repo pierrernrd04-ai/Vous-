@@ -135,6 +135,38 @@ def soft_line_mask(shape, pts, thickness, blur):
 
 
 # ----------------------------------------------------------------------------- détection
+def refine_face(img, F):
+    """Moyenne des points du visage sur plusieurs recadrages : mesure beaucoup plus stable."""
+    import mediapipe as mp
+    from mediapipe.tasks import python as mpt
+    from mediapipe.tasks.python import vision
+
+    rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    h, w = img.shape[:2]
+    fw = float(np.linalg.norm(F[234] - F[454]))
+    c = F[1]
+    sets = [F]
+    opts = vision.FaceLandmarkerOptions(
+        base_options=mpt.BaseOptions(model_asset_path=os.path.join(MODELS, "face_landmarker.task")), num_faces=3,
+        min_face_detection_confidence=0.3, min_face_presence_confidence=0.3,
+    )
+    with vision.FaceLandmarker.create_from_options(opts) as fdet:
+        for k, dx, dy in ((1.4, 0, 0), (1.8, 0.1, 0), (1.8, -0.1, 0), (2.3, 0, 0.1), (3.0, 0, 0)):
+            x0, y0 = max(0, int(c[0] - k * fw + dx * fw)), max(0, int(c[1] - k * fw + dy * fw))
+            x1, y1 = min(w, int(c[0] + k * fw + dx * fw)), min(h, int(c[1] + k * fw + dy * fw))
+            x1, y1 = x0 + (x1 - x0) // 4 * 4, y0 + (y1 - y0) // 4 * 4
+            if x1 - x0 < 40 or y1 - y0 < 40:
+                continue
+            buf = np.ascontiguousarray(rgb[y0:y1, x0:x1])
+            res = fdet.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=buf))
+            for lm in res.face_landmarks:
+                G = np.array([[p.x * (x1 - x0) + x0, p.y * (y1 - y0) + y0] for p in lm], np.float32)
+                if np.all(np.isfinite(G)) and np.linalg.norm(G[1] - c) < 0.25 * fw:
+                    sets.append(G)
+                    break
+    return np.median(np.stack(sets), 0).astype(np.float32)
+
+
 def detect(img, cible="auto"):
     import mediapipe as mp
     from mediapipe.tasks import python as mpt
@@ -212,6 +244,8 @@ def detect(img, cible="auto"):
         if pi is not None and faces:
             fi = int(np.argmin([np.linalg.norm(F[1] - poses[pi][0]) for F in faces]))
 
+    if fi is not None:
+        faces[fi] = refine_face(img, faces[fi])
     other = np.zeros((h, w), np.float32)
     for i, m in enumerate(pmasks):
         if i != pi:
@@ -361,7 +395,8 @@ def load_profile(path):
 REF_CIBLE = "gauche"
 
 
-def warp_face_to_profile(warp, F, ref, s, other, max_slim=0.16):
+def warp_face_to_profile(warp, F, ref, s, other, max_slim=0.16, gain=1.9):
+    # gain : le détecteur de points sous-estime de moitié environ les changements du contour (calibré par test)
     ref = ref["largeurs"]
     """Rapproche le contour du visage de celui de la photo de référence (on ne fait qu'affiner)."""
     top, axis, normal, fw = face_geometry(F)
@@ -377,7 +412,8 @@ def warp_face_to_profile(warp, F, ref, s, other, max_slim=0.16):
             inward = -np.sign(sd) * normal
             k = 0.3 if blocked(other, p, -inward, [0.06 * fw, 0.14 * fw, 0.24 * fw]) else 1.0
             pts.append(p + inward * 0.3 * sigma)
-            vecs.append(inward * slim * 0.5 * float(np.linalg.norm(F[a] - F[b])) * k)
+            mag = min(slim * 0.5 * float(np.linalg.norm(F[a] - F[b])) * gain, 0.08 * fw)  # plafond anti-déformation
+            vecs.append(inward * mag * k)
     warp.push_set(pts, vecs, sigma)
     return report
 
@@ -436,7 +472,7 @@ def cheek_zone(shape, F, fw):
     return cv2.GaussianBlur(m, (0, 0), 0.05 * fw)
 
 
-def transfer_cheek_shading(img, F, face_skin, ref, s):
+def transfer_cheek_shading(img, F, face_skin, body_skin, ref, s):
     """Reporte le relief ombre/lumière des joues de la photo de référence (recalé sur les points du visage)."""
     if ref is None or ref.get("img") is None:
         return img
@@ -459,6 +495,10 @@ def transfer_cheek_shading(img, F, face_skin, ref, s):
     nc = norm_luma(img, F, fw)
     ratio = np.clip(nr / np.maximum(nc, 1e-3), 0.70, 1.0)  # on ne fait qu'assombrir (creux)
     zone = cheek_zone(img.shape, F, fw) * cv2.GaussianBlur(face_skin, (0, 0), 0.02 * fw)
+    _, axis, _, _ = face_geometry(F)
+    jaw = [F[i] + axis * 0.05 * fw for i in JAW_L[2:][::-1] + [152] + JAW_R[2:]]
+    neck = cv2.GaussianBlur(np.maximum(body_skin, face_skin), (0, 0), 0.02 * fw)
+    zone = np.maximum(zone, soft_line_mask(img.shape, jaw, 0.10 * fw, 0.05 * fw) * neck)
     gain = 1 - (1 - ratio) * zone * min(s, 1.5)
     gain = cv2.GaussianBlur(gain, (0, 0), 0.015 * fw)
     return np.clip(img.astype(np.float32) * gain[..., None], 0, 255).round().astype(np.uint8)
@@ -630,11 +670,11 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
     # 1) Déformations (une seule passe de rééchantillonnage pour garder la netteté).
     warp = Warp(h, w)
     if F is not None and visage > 0:
-        slim = warp_face_to_profile(Warp(h, w), F, ref, visage, other) if ref is not None else [0]
-        if np.mean(slim) > 0.03:  # la référence est nettement plus fine : on s'y aligne
-            warp_face_to_profile(warp, F, ref, visage, other)
-            log("Affinage vers la photo de référence : " + " ".join(f"{v * 100:.0f}%" for v in slim))
-        else:  # même forme que la référence : affinage standard
+        if ref is not None:  # seule règle : ressembler au visage de référence
+            slim = warp_face_to_profile(warp, F, ref, visage, other)
+            log("Alignement sur le visage de référence (pommettes -> menton) : "
+                + " ".join(f"{v * 100:.0f}%" for v in slim))
+        else:
             warp_face(warp, F, visage, other)
     if G is not None:
         if taille > 0:
@@ -664,9 +704,8 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
 
     # 2) Modelage ombre / lumière.
     if F2 is not None and joues > 0:
-        if ref is not None and ref.get("img") is not None:
-            out = transfer_cheek_shading(out, F2, face_skin2, ref, joues)
-            out = shade_face(out, F2, face_skin2, skin2, 0.5 * joues)  # creux léger en complément
+        if ref is not None:
+            out = transfer_cheek_shading(out, F2, face_skin2, skin2, ref, joues)
         else:
             out = shade_face(out, F2, face_skin2, skin2, joues)
     if G is not None and abdos > 0:
