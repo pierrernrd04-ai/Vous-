@@ -30,6 +30,8 @@ JAW_L = [93, 132, 58, 172, 136, 150, 149, 176, 148]
 JAW_R = [323, 361, 288, 397, 365, 379, 378, 400, 377]
 # Poids de l'affinage le long du contour : joues -> mâchoire -> menton.
 JAW_W = [0.3, 0.9, 1.0, 1.0, 0.9, 0.7, 0.5, 0.3, 0.15]  # pommette gardée, creux en dessous
+# Mâchoire carrée et fine : joues creusées, angle de la mâchoire gardé, ligne droite jusqu'au menton.
+JAW_W_CARRE = [0.6, 1.0, 0.7, 0.45, 0.6, 0.6, 0.5, 0.3, 0.1]
 
 
 # ----------------------------------------------------------------------------- utilitaires
@@ -444,11 +446,11 @@ def warp_face_to_profile(warp, F, ref, s, other, max_slim=0.16, gain=1.9):
     return report
 
 
-def warp_face(warp, F, s, other):
+def warp_face(warp, F, s, other, weights=None):
     top, axis, normal, fw = face_geometry(F)
     sigma = 0.11 * fw
     for side in (JAW_L, JAW_R):
-        for idx, wgt in zip(side, JAW_W):
+        for idx, wgt in zip(side, weights or JAW_W):
             p = F[idx]
             sd = float(np.dot(p - top, normal))
             inward = -np.sign(sd) * normal
@@ -574,6 +576,18 @@ def body_geometry(P, vis, h, w):
     return dict(sh=sh_mid, hip=hip_mid, sw=sw, th=th, axis=axis, normal=normal, front=front, profile=profile)
 
 
+def arms_mask(P, vis, sw, h, w):
+    """Masque doux des bras (épaule -> coude -> poignet -> main)."""
+    m = np.zeros((h, w), np.float32)
+    for a, b in ((11, 13), (13, 15), (15, 19), (12, 14), (14, 16), (16, 20)):
+        if min(vis[a], vis[b]) > 0.2:
+            pa, pb = P[a], P[b]
+            if a in (11, 12):  # ne pas couvrir le buste près de l'aisselle
+                pa = pa + (pb - pa) * 0.3
+            cv2.line(m, tuple(int(v) for v in pa), tuple(int(v) for v in pb), 1.0, max(2, int(0.2 * sw)))
+    return np.clip(cv2.GaussianBlur(m, (0, 0), 0.04 * sw) * 1.5, 0, 1)
+
+
 def torso_edges(person, G, ts):
     """Pour chaque t (0 = épaules, 1 = hanches), bords gauche/droit du buste sur la silhouette."""
     h, w = person.shape
@@ -597,8 +611,9 @@ def torso_edges(person, G, ts):
     return res
 
 
-def warp_waist(warp, G, person, s, other):
+def warp_waist(warp, G, person, s, other, arms=None):
     sw = G["sw"]
+    s = min(s, 1.4)  # au-delà, la taille devient caricaturale
     # Taille / poignées d'amour : on resserre la silhouette (pic vers t≈0.72).
     ts = np.linspace(0.45, 1.02, 9)
     for t, c, el, er in torso_edges(person, G, ts):
@@ -610,12 +625,23 @@ def warp_waist(warp, G, person, s, other):
             inward /= np.linalg.norm(inward) + 1e-6
             if blocked(other, e, -inward, [0.05 * sw, 0.12 * sw]):
                 continue
+            we = wgt
+            if arms is not None:  # place libre entre le flanc et le bras : on ne resserre pas plus que ça
+                gap = 0.3 * sw
+                for dd in np.arange(0, 0.3 * sw, 2.0):
+                    q = e - inward * dd
+                    x, y = int(q[0]), int(q[1])
+                    if not (0 <= x < arms.shape[1] and 0 <= y < arms.shape[0]) or arms[y, x] > 0.3:
+                        gap = dd
+                        break
+                we = wgt * float(np.clip((gap - 0.02 * sw) / (0.15 * sw), 0, 1))
             sigma = 0.11 * sw
-            warp.push(e + inward * 0.2 * sigma, inward * 0.045 * sw * wgt * s, sigma)
+            warp.push(e + inward * 0.2 * sigma, inward * 0.045 * sw * we * s, sigma)
 
 
 def warp_shoulders(warp, G, person, s, other):
     sw = G["sw"]
+    s = min(s, 1.3)  # au-delà : effet épaulettes
     if G["profile"]:
         return
     # Épaules / deltoïdes : un peu plus larges et carrées -> forme en V.
@@ -673,7 +699,7 @@ def shade_body(img, G, person, skin, s):
         abs_zone = np.exp(-(((t_map - 0.70) / 0.30) ** 2) - (n_map / 0.42) ** 2)
     else:  # de dos : tout le dos (dorsaux, colonne)
         abs_zone = np.exp(-(((t_map - 0.45) / 0.50) ** 2) - (n_map / 0.55) ** 2)
-    k = (0.45 + 1.1 * abs_zone) * s * torso_s
+    k = (0.45 + 1.1 * abs_zone) * min(s, 1.2) * torso_s  # au-delà : effet HDR « sale »
     L = L + k * detail
 
     # Contouring des flancs : ombre douce le long des côtés du buste -> taille plus fine, V marqué.
@@ -688,7 +714,7 @@ def shade_body(img, G, person, skin, s):
 
 # ----------------------------------------------------------------------------- pipeline
 def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debug=False, log=print, cible="auto",
-            ref=None):
+            ref=None, carre=False):
     h, w = img.shape[:2]
     det = detect(img, cible)
     other = det["other"]
@@ -704,7 +730,11 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
     warp = Warp(h, w)
     if F is not None and visage > 0:
         turned = ref is not None and not (0.5 < yaw_ratio(F) / yaw_ratio(ref["F"]) < 2.0)
-        if turned:  # tête de trois-quarts : la comparaison des largeurs n'est pas fiable
+        if carre:  # demande explicite : visage fin, mâchoire carrée
+            turned = not (0.5 < yaw_ratio(F) < 2.0)
+            log("Visage fin, mâchoire carrée" + (" (de trois-quarts)" if turned else ""))
+            warp_face(warp, F, visage, other, JAW_W_CARRE)
+        elif turned:  # tête de trois-quarts : la comparaison des largeurs n'est pas fiable
             log("Visage de trois-quarts : affinage du contour et de la mâchoire (comparaison impossible)")
             warp_face(warp, F, visage, other)
         elif ref is not None:  # seule règle : ressembler au visage de référence
@@ -715,7 +745,7 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
             warp_face(warp, F, visage, other)
     if G is not None:
         if taille > 0:
-            warp_waist(warp, G, person, taille, other)
+            warp_waist(warp, G, person, taille, other, arms_mask(P, vis, G["sw"], h, w))
         if epaules > 0:
             warp_shoulders(warp, G, person, epaules, other)
     # Les lignes droites du décor restent droites.
@@ -747,6 +777,8 @@ def retouch(img, visage=1.0, joues=1.0, epaules=1.0, taille=1.0, abdos=1.0, debu
         if turned:  # creux seulement sur la joue visible (côté proche)
             near = (1,) if yaw_ratio(F2) < 1 else (0,)
             out = shade_face(out, F2, face_skin2, skin2, joues, sides=near)
+        elif carre:
+            out = shade_face(out, F2, face_skin2, skin2, joues)
         elif ref is not None:
             out = transfer_cheek_shading(out, F2, face_skin2, skin2, ref, joues)
         else:
@@ -801,6 +833,7 @@ def main():
                     "elle est mémorisée et réutilisée automatiquement ensuite")
     ap.add_argument("--ref-personne", choices=["auto", "gauche", "droite"], default="gauche")
     ap.add_argument("--sans-reference", action="store_true", help="ignorer le profil mémorisé")
+    ap.add_argument("--carre", action="store_true", help="visage fin et mâchoire carrée (prioritaire sur la référence)")
     ap.add_argument("--debug", action="store_true", help="enregistre aussi une image avec les points détectés")
     a = ap.parse_args()
 
@@ -815,7 +848,7 @@ def main():
         a.joues = 1.0
     img = load_image(a.image)
     out, dbg = retouch(img, a.visage * a.force, a.joues * a.force, a.epaules * a.force,
-                       a.taille * a.force, a.abdos * a.force, a.debug, cible=a.personne, ref=ref)
+                       a.taille * a.force, a.abdos * a.force, a.debug, cible=a.personne, ref=ref, carre=a.carre)
     base = os.path.splitext(a.output or a.image)[0]
     if base.endswith("_retouche"):
         base = base[: -len("_retouche")]
