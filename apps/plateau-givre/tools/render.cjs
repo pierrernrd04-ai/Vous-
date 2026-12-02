@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const FPS = 24;
-const OUT = require('path').join(__dirname, '..', 'videos');
+const OUT = process.env.PG_OUT || require('path').join(__dirname, '..', 'videos');
 (async () => {
   const ids = process.argv.slice(2);
   fs.mkdirSync(OUT, { recursive: true });

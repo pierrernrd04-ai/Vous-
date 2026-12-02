@@ -1,7 +1,7 @@
 // Service worker : l'appli marche hors ligne au supermarché (réseau d'abord, cache en secours).
-const CACHE = 'plateau-givre-v3';
+const CACHE = 'plateau-givre-v4';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'illus.js', 'icon.svg', 'icon-192.png', 'apple-touch-icon.png', 'manifest.webmanifest',
-  'img/comte.jpg', 'img/truffe.jpg', 'img/montdor.jpg', 'img/roquefort.jpg', 'img/chevre.jpg'];
+  'img/comte.jpg', 'img/truffe.jpg', 'img/montdor.jpg', 'img/roquefort.jpg', 'img/mimolette.jpg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
