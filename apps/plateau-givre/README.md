@@ -1,6 +1,6 @@
 # Plateau Givré
 
-Le plateau de fromages du réveillon, revisité : 5 fromages de caractère, 3 bouchées de Noël pour chacun (15 recettes), une liste de courses pour le Super U de Saint-Georges-sur-Loire et des recettes animées pas à pas.
+Le plateau de fromages du réveillon, en bouchées : 5 fromages de caractère, 3 bouchées pour chacun (15 recettes), et dans chaque bouchée c'est le fromage qui domine (environ 200 g de fromage par invité). Avec la liste de courses pour le Super U de Saint-Georges-sur-Loire, des recettes animées pas à pas et une vidéo par recette.
 
 Application web installable (PWA), sans dépendance ni build.
 
@@ -15,24 +15,29 @@ En ligne : https://pierrernrd04-ai.github.io/Vous-/plateau-givre/ (branche `gh-p
 
 ## Les fromages et les bouchées
 
+Dans l'ordre de dégustation, du plus doux au plus puissant. Le chiffre entre parenthèses est le fromage par bouchée.
+
 | Fromage | Bouchées |
 |---|---|
-| Comté AOP 18 mois | Étoiles sablées comté-noisettes · Couronne de gougères, cœur coulant · Coupelles croustillantes, chantilly de comté et poire au vin chaud |
-| Brie de Meaux truffé | Papillotes feuilletées brie truffé et noix · Truffes en trompe-l'œil · Cappuccino de champignons, écume de brie truffé |
-| Mont d'Or AOP | Mont d'Or rôti au centre du plateau, mouillettes et grenailles · Croustillants de brick pomme-noix · Bouchées pain d'épices et airelles |
-| Roquefort AOP | Tatins de poire · Étoile d'endives, noix caramélisées et grenade · Mini-cheesecakes figue sur spéculoos |
-| Sainte-Maure de Touraine AOP | Bonshommes de neige · Médaillons en croûte de noisettes, miel et thym · Verrines betterave, mousse de chèvre, pomme verte |
+| Brie de Meaux truffé (Duo Royal) | Pointes de brie truffé sur poire rôtie (13 g) · Aumônières croustillantes au cœur de brie truffé (13 g) · Nuages de brie truffé fouetté sur chips (11 g) |
+| Comté AOP 18 mois | Rosettes de comté, miel et noisettes (10 g) · Cuillères de fondue au comté et vin du Jura (12 g) · Crèmes brûlées au comté, croûte de comté gratiné (9 g) |
+| Mont d'Or AOP | Mont d'Or rôti au centre du plateau, mouillettes (45 g) · Cuillères de Mont d'Or cru, airelles (15 g) · Croquettes coulantes de Mont d'Or (15 g) |
+| Mimolette extra-vieille | Éclats de mimolette, pâte de coing et noix de pécan (10 g) · Sucettes croustillantes 100 % mimolette (9 g) · Grenailles en robe de mimolette fondue (10 g) |
+| Roquefort AOP | Dés de Roquefort, gelée de Coteaux du Layon (10 g) · Barquettes d'endive, crème de Roquefort (9 g) · Tartines de seigle au Roquefort fondu et figue (11 g) |
+
+**Allergies** : aucune recette n'utilise de lait de chèvre (la mimolette, au lait de vache, remplace le chèvre). Le Roquefort est au lait de brebis : l'option « sans brebis » le remplace partout (courses, ingrédients) par la Fourme d'Ambert AOP, au lait de vache.
 
 ## Ce que fait l'appli
 
-- **Plateau** : écran d'ouverture et plateau animés, les 5 fromages (photo, profil, où le trouver au Super U), plan du plateau dans l'ordre de dégustation, accords vins d'Anjou, planning du 19 au 24 décembre.
-- **Recettes** : 15 fiches avec illustration animée, quantités recalculées pour le nombre d'invités, coût par pièce, référence Super U de chaque ingrédient, étapes à cocher avec les ingrédients utilisés, repères visuels (« c'est prêt quand… »), minuteurs, erreurs à éviter, conservation, dressage.
-- **Vidéos** : pour chaque recette, une vidéo animée (MP4, `videos/<recette>.mp4`, 1 à 1,5 min) qui montre les ingrédients et chaque étape, et deux vidéos de cuisiniers sur YouTube, vérifiées et citées (intégrées sur le site publié).
+- **Plateau** : écran d'ouverture et plateau animés, les cinq fromages en étiquettes (force, lait, grammes par invité), l'option sans brebis, le plan du plateau dans l'ordre de dégustation, les 15 bouchées, les accords vins d'Anjou, le planning du 19 au 24 décembre.
+- **Fromages** : une page par fromage, avec sa fiche (lait, famille, affinage, température de service), **la coupe**, ses trois bouchées, la référence Super U et le vin.
+- **Recettes** : sur chaque fiche, la quantité de fromage par bouchée et sa part dans la bouchée, la coupe propre à la bouchée, les quantités recalculées pour le nombre d'invités (le fromage en tête), le coût par pièce, la référence Super U de chaque ingrédient, les étapes à cocher avec les ingrédients utilisés, des repères visuels, des minuteurs, les erreurs à éviter, la conservation et le dressage.
+- **Vidéos** : pour chaque recette, une vidéo animée (MP4, `videos/<recette>.mp4`) qui présente le fromage et sa coupe, les ingrédients puis chaque étape, et deux vidéos de cuisiniers ou de fromagers sur YouTube, vérifiées et citées (intégrées sur le site publié).
 - **Mode pas à pas animé** : une scène animée par geste, avec les vraies formes de la recette, lecture automatique, balayage pour changer d'étape, voix française en option, écran maintenu allumé.
-- **Courses** : vue **par rayon** (dans l'ordre du magasin, le frais et le fromage en dernier) ou **par bouchée** (ce qu'il faut pour chaque recette et son coût). Quantités additionnées et arrondies au conditionnement, produits Super U exacts quand la fiche Courses U existe (sinon, recherche sur Courses U), cases à cocher, budget estimé, copie de la liste.
-- **Super U** : téléphone, lien vers la page officielle du magasin (horaires), et la gamme de fromages habituelle d'un Super U (66 fromages, filtres par famille, « du coin », remplaçants) ; chacun peut être ajouté aux courses.
+- **Courses** : les fromages en tête (quantités de chacun), puis une vue **par rayon** ou **par fromage et bouchée**. Quantités additionnées et arrondies au conditionnement, produits Super U exacts quand la fiche Courses U existe (sinon, recherche sur Courses U), cases à cocher, budget estimé, copie de la liste.
+- **Super U** : téléphone, lien vers la page officielle du magasin (horaires), et la gamme de fromages habituelle d'un Super U (filtres par famille, « lait de vache seulement », « du coin », remplaçants) ; chacun peut être ajouté aux courses.
 
-L'état (invités, recettes choisies, cases cochées) est gardé dans le navigateur.
+L'état (invités, recettes choisies, cases cochées, option sans brebis) est gardé dans le navigateur.
 
 ## Les vidéos animées
 
@@ -40,7 +45,7 @@ Elles sont rendues image par image à partir des mêmes données et dessins que 
 
 ```sh
 cd apps/plateau-givre && python3 -m http.server 8790 &
-node tools/render.cjs comte-gougeres   # un ou plusieurs identifiants de recette
+node tools/render.cjs comte-rosettes   # un ou plusieurs identifiants de recette
 ```
 
 Le dossier `tools/` n'est pas publié sur le site.
