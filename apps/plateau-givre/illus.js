@@ -479,66 +479,139 @@ export function dish(name, title = '') {
   return `<svg class="dish" viewBox="0 0 400 300" role="img" aria-label="${title.replace(/"/g, '&quot;')}">${defs(u)}${body}</svg>`;
 }
 
-// ───── Scènes animées des étapes (mode pas à pas) ─────
-// Couleurs prises dans le thème : .k trait, .kf forme pleine, .cg doré, .cc crème, .cr rouge, .cv vert.
+// ───── Scènes animées des étapes (mode pas à pas et vidéos) ─────
+// Les contours suivent le thème (.k, .kf) ; les aliments prennent les couleurs de la recette (look).
 const snowflake = (cx, cy, r) => {
   let d = '';
   for (let k = 0; k < 6; k++) {
     const a = (k * Math.PI) / 3, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
     const bx = cx + Math.cos(a) * r * 0.6, by = cy + Math.sin(a) * r * 0.6;
     d += `M${cx} ${cy}L${r1(x)} ${r1(y)}`;
-    for (const s of [-1, 1]) d += `M${r1(bx)} ${r1(by)}l${r1(Math.cos(a + s * 0.8) * r * 0.3)} ${r1(Math.sin(a + s * 0.8) * r * 0.3)}`;
+    for (const sg of [-1, 1]) d += `M${r1(bx)} ${r1(by)}l${r1(Math.cos(a + sg * 0.8) * r * 0.3)} ${r1(Math.sin(a + sg * 0.8) * r * 0.3)}`;
   }
   return d;
 };
+const F = (c) => `style="fill:${c}"`;
+const CREAM = '#FBF1D6', BERRY = '#C3263F', LEAF = '#4E8F3E';
+
+// Une pièce de la recette, dessinée au trait, centrée en (x, y), rayon s.
+function item(shape, x, y, s, L) {
+  const d = L.dough, c = L.cheese;
+  switch (shape) {
+    case 'star': return `<path class="kf" ${F(d)} d="${starPath(x, y, s * 1.15, s * 0.55, 0)}"/><rect class="kf thin" ${F(c)} x="${r1(x - s * 0.4)}" y="${r1(y - s * 0.12)}" width="${r1(s * 0.8)}" height="${r1(s * 0.28)}" rx="2"/>`;
+    case 'ball': return `<circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${s}"/><circle ${F(c)} cx="${r1(x - s * 0.3)}" cy="${r1(y - s * 0.3)}" r="${r1(s * 0.22)}"/><circle ${F(c)} cx="${r1(x + s * 0.25)}" cy="${r1(y - s * 0.15)}" r="${r1(s * 0.16)}"/>`;
+    case 'cup': return `<path class="kf" ${F(d)} d="M${x - s} ${y - s * 0.2}Q${x} ${y + s * 1.4} ${x + s} ${y - s * 0.2}Z"/><path class="kf thin" ${F(CREAM)} d="M${r1(x - s * 0.7)} ${r1(y - s * 0.2)}q${r1(s * 0.35)} -${r1(s * 0.9)} ${r1(s * 0.7)} -${r1(s * 0.2)}q${r1(s * 0.35)} -${r1(s * 0.7)} ${r1(s * 0.7)} ${r1(s * 0.2)}Z"/><circle ${F('#7A1F35')} cx="${x}" cy="${r1(y - s * 0.55)}" r="${r1(s * 0.16)}"/>`;
+    case 'candy': return `<path class="kf" ${F(d)} d="M${r1(x - s * 0.7)} ${r1(y)}L${r1(x - s * 1.4)} ${r1(y - s * 0.55)}V${r1(y + s * 0.55)}ZM${r1(x + s * 0.7)} ${r1(y)}L${r1(x + s * 1.4)} ${r1(y - s * 0.55)}V${r1(y + s * 0.55)}Z"/><rect class="kf" ${F(d)} x="${r1(x - s * 0.8)}" y="${r1(y - s * 0.45)}" width="${r1(s * 1.6)}" height="${r1(s * 0.9)}" rx="${r1(s * 0.42)}"/>`;
+    case 'truffle': return `<path class="kf thin" ${F('#D7AC52')} d="${ring(x, y + s * 0.2, s * 1.15, s * 1.0, 10)}"/><circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${r1(s * 0.85)}"/>`;
+    case 'glass': return `<path class="kf" ${F('#FFFFFF')} fill-opacity=".4" d="M${r1(x - s * 0.7)} ${r1(y - s * 1.2)}L${r1(x - s * 0.55)} ${r1(y + s)}H${r1(x + s * 0.55)}L${r1(x + s * 0.7)} ${r1(y - s * 1.2)}"/><path ${F(d)} d="M${r1(x - s * 0.6)} ${r1(y - s * 0.3)}L${r1(x - s * 0.52)} ${r1(y + s * 0.9)}H${r1(x + s * 0.52)}L${r1(x + s * 0.6)} ${r1(y - s * 0.3)}Z"/><path ${F(c)} d="M${r1(x - s * 0.66)} ${r1(y - s * 0.95)}H${r1(x + s * 0.66)}L${r1(x + s * 0.6)} ${r1(y - s * 0.3)}H${r1(x - s * 0.6)}Z"/>`;
+    case 'box': return `<circle class="kf" ${F('#E3C994')} cx="${x}" cy="${y}" r="${s}"/><circle ${F('#9A6A3B')} cx="${x}" cy="${y}" r="${r1(s * 0.84)}"/><circle ${F(c)} cx="${x}" cy="${y}" r="${r1(s * 0.74)}"/><circle ${F('#FFF6D6')} cx="${x}" cy="${y}" r="${r1(s * 0.34)}"/>`;
+    case 'tri': return `<path class="kf" ${F(d)} d="M${x} ${r1(y - s * 1.1)}L${r1(x + s)} ${r1(y + s * 0.7)}H${r1(x - s)}Z"/><path class="k thin" d="M${r1(x - s * 0.4)} ${r1(y + s * 0.35)}L${r1(x + s * 0.1)} ${r1(y - s * 0.45)}"/>`;
+    case 'square': return `<rect class="kf" ${F(d)} x="${x - s}" y="${y - s}" width="${s * 2}" height="${s * 2}" rx="${r1(s * 0.2)}"/><circle ${F(c)} cx="${x}" cy="${y}" r="${r1(s * 0.55)}"/><circle ${F(BERRY)} cx="${r1(x + s * 0.15)}" cy="${r1(y - s * 0.15)}" r="${r1(s * 0.2)}"/>`;
+    case 'round': return `<circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${s}"/><rect ${F('#F2CF86')} x="${r1(x - s * 0.5)}" y="${r1(y - s * 0.5)}" width="${r1(s * 0.45)}" height="${r1(s * 0.42)}" rx="2"/><rect ${F('#F2CF86')} x="${r1(x + s * 0.05)}" y="${r1(y - s * 0.1)}" width="${r1(s * 0.45)}" height="${r1(s * 0.42)}" rx="2"/><circle ${F(c)} cx="${r1(x - s * 0.1)}" cy="${r1(y + s * 0.4)}" r="${r1(s * 0.22)}"/>`;
+    case 'leaf': return `<path class="kf" ${F(d)} d="M${r1(x - s * 1.3)} ${y}C${r1(x - s * 0.6)} ${r1(y - s * 0.9)} ${r1(x + s * 0.6)} ${r1(y - s * 0.9)} ${r1(x + s * 1.3)} ${y}C${r1(x + s * 0.6)} ${r1(y + s * 0.6)} ${r1(x - s * 0.6)} ${r1(y + s * 0.6)} ${r1(x - s * 1.3)} ${y}Z"/><path d="M${r1(x - s * 0.8)} ${y}H${r1(x + s * 0.8)}" stroke="${c}" stroke-width="${r1(s * 0.35)}" stroke-linecap="round"/><circle ${F(BERRY)} cx="${r1(x + s * 0.2)}" cy="${r1(y - s * 0.05)}" r="${r1(s * 0.16)}"/>`;
+    case 'cake': return `<path class="kf thin" ${F('#F4EFE5')} d="${ring(x, y, s * 1.12, s * 1.0, 12)}"/><circle class="kf thin" ${F('#FBF4E2')} cx="${x}" cy="${y}" r="${r1(s * 0.86)}"/><circle ${F(c)} cx="${x}" cy="${y}" r="${r1(s * 0.32)}"/>`;
+    case 'snow': return `<circle class="kf" ${F('#FFFFFF')} cx="${x}" cy="${r1(y + s * 0.45)}" r="${r1(s * 0.75)}"/><circle class="kf" ${F('#FFFFFF')} cx="${x}" cy="${r1(y - s * 0.6)}" r="${r1(s * 0.5)}"/><path ${F('#F07A1A')} d="M${x} ${r1(y - s * 0.62)}l${r1(s * 0.45)} ${r1(s * 0.08)}l-${r1(s * 0.45)} ${r1(s * 0.1)}Z"/><rect ${F(LEAF)} x="${r1(x - s * 0.5)}" y="${r1(y - s * 0.22)}" width="${r1(s)}" height="${r1(s * 0.18)}" rx="2"/>`;
+    case 'disc': return `<ellipse class="kf thin" ${F(c)} cx="${x}" cy="${r1(y + s * 0.15)}" rx="${r1(s * 1.3)}" ry="${r1(s * 1.0)}"/><circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${r1(s * 0.85)}"/><path d="M${r1(x - s * 0.6)} ${r1(y - s * 0.1)}q${r1(s * 0.3)} -${r1(s * 0.4)} ${r1(s * 0.6)} 0t${r1(s * 0.6)} 0" stroke="#F2A914" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+    default: return `<circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${s}"/>`;
+  }
+}
+
 const ACTIONS = {
-  grate: `<rect class="kf" x="106" y="12" width="28" height="12" rx="6"/><path class="kf" d="M98 26h44l14 104H84Z"/>
+  grate: (L) => `<rect class="kf" x="106" y="12" width="28" height="12" rx="6"/><path class="kf" d="M98 26h44l14 104H84Z"/>
     ${[44, 60, 76, 92, 108].map((y, i) => [0, 1, 2].map((c) => `<ellipse class="k thin" cx="${104 + c * 16 + (i % 2) * 6}" cy="${y}" rx="4" ry="2"/>`).join('')).join('')}
-    <g class="a-grate"><rect class="kf cg" x="36" y="54" width="46" height="34" rx="6"/><path class="k thin" d="M44 62h14M50 72h22"/></g>
-    ${[96, 108, 120, 132].map((x, i) => `<rect class="cg a-fall" style="animation-delay:${i * 0.35}s" x="${x}" y="134" width="3" height="9" rx="1.5"/>`).join('')}`,
-  mix: `<path class="kf" d="M48 76h144a72 58 0 0 1-144 0Z"/><ellipse class="cc" cx="120" cy="77" rx="66" ry="10"/><ellipse class="k" cx="120" cy="76" rx="72" ry="12"/>
+    <g class="a-grate"><rect class="kf" ${F(L.cheese)} x="36" y="54" width="46" height="34" rx="6"/><path class="k thin" d="M44 62h14M50 72h22"/></g>
+    ${[96, 108, 120, 132].map((x, i) => `<rect class="a-fall" style="fill:${L.cheese};animation-delay:${i * 0.35}s" x="${x}" y="134" width="3" height="9" rx="1.5"/>`).join('')}`,
+  mix: (L) => `<path class="kf" d="M48 76h144a72 58 0 0 1-144 0Z"/><ellipse ${F(L.cheese)} cx="120" cy="77" rx="66" ry="10"/>
+    ${[96, 126, 150].map((x, i) => `<circle class="a-hop" style="fill:${L.dough};animation-delay:${i * 0.2}s" cx="${x}" cy="76" r="4"/>`).join('')}
+    <ellipse class="k" cx="120" cy="76" rx="72" ry="12"/>
     <g class="a-stir"><path class="k" d="M122 76L150 12"/><ellipse class="kf cg" cx="124" cy="72" rx="10" ry="6" transform="rotate(-24 124 72)"/></g>`,
-  whip: `<path class="kf" d="M48 80h144a72 56 0 0 1-144 0Z"/><path class="cc a-pulse" d="M64 82q9 -20 17 0q9 -26 19 0q9 -18 19 0q9 -24 19 0q9 -16 19 0q8 -20 17 0Z"/><ellipse class="k" cx="120" cy="80" rx="72" ry="12"/>
+  whip: () => `<path class="kf" d="M48 80h144a72 56 0 0 1-144 0Z"/><path class="a-pulse" ${F('#FFF8EA')} d="M64 82q9 -20 17 0q9 -26 19 0q9 -18 19 0q9 -24 19 0q9 -16 19 0q8 -20 17 0Z"/><ellipse class="k" cx="120" cy="80" rx="72" ry="12"/>
     <g class="a-whisk"><path class="k" d="M136 6v34"/><path class="k" d="M136 40c-20 14-18 42 0 44c18-2 20-30 0-44M136 40c-9 14-8 40 0 44c8-4 9-30 0-44"/></g>`,
-  chill: `<rect class="kf" x="64" y="10" width="112" height="140" rx="12"/><path class="k" d="M64 58h112M80 28v18M80 72v24"/>
-    <g class="a-spin-slow"><path class="k cv-s" d="${snowflake(132, 104, 26)}"/></g>
-    ${[[100, 30], [154, 34], [150, 140]].map(([x, y], i) => `<circle class="cc a-twinkle" style="animation-delay:${i * 0.5}s" cx="${x}" cy="${y}" r="3"/>`).join('')}`,
-  roll: `<ellipse class="kf cc a-stretch" cx="120" cy="118" rx="84" ry="14"/>
-    <g class="a-roll"><rect class="kf cg" x="68" y="78" width="104" height="24" rx="12"/><rect class="kf" x="44" y="85" width="26" height="10" rx="5"/><rect class="kf" x="170" y="85" width="26" height="10" rx="5"/></g>`,
-  cut: `<rect class="kf cg" x="24" y="110" width="192" height="22" rx="7"/>
-    ${[52, 74, 96].map((x, i) => `<rect class="kf cc" x="${x}" y="${96 - (i % 2) * 2}" width="15" height="14" rx="3"/>`).join('')}
+  chill: (L, sh) => `<rect class="kf" x="52" y="8" width="120" height="144" rx="12"/><rect class="cc2" x="60" y="16" width="104" height="128" rx="8"/><path class="k" d="M60 62h104M60 104h104"/>
+    ${item(sh, 84, 50, 9, L)}${item(sh, 112, 50, 9, L)}${item(sh, 140, 50, 9, L)}${item(sh, 98, 92, 9, L)}${item(sh, 128, 92, 9, L)}
+    <g class="a-spin-slow"><path class="k cv-s" d="${snowflake(186, 116, 24)}"/></g>
+    ${[[70, 128], [150, 132], [196, 70]].map(([x, y], i) => `<circle class="cc a-twinkle" style="animation-delay:${i * 0.5}s" cx="${x}" cy="${y}" r="3"/>`).join('')}`,
+  roll: (L) => `<ellipse class="kf a-stretch" ${F(L.dough)} fill-opacity=".55" cx="120" cy="118" rx="84" ry="14"/>
+    <g class="a-roll"><rect class="kf" ${F('#E8C68A')} x="68" y="78" width="104" height="24" rx="12"/><rect class="kf" x="44" y="85" width="26" height="10" rx="5"/><rect class="kf" x="170" y="85" width="26" height="10" rx="5"/></g>`,
+  cut: (L) => `<rect class="kf" ${F('#E8C68A')} x="24" y="110" width="192" height="22" rx="7"/>
+    ${[48, 70, 92].map((x, i) => `<rect class="kf" ${F(L.cheese)} x="${x}" y="${96 - (i % 2) * 2}" width="15" height="14" rx="3"/>`).join('')}
     <g class="a-chop"><path class="kf" d="M110 108H200V90Q150 84 116 98Z"/><rect class="kf cv" x="198" y="88" width="34" height="14" rx="5"/></g>`,
-  oven: `<rect class="kf" x="36" y="16" width="168" height="130" rx="14"/><circle class="kf" cx="64" cy="34" r="6"/><circle class="kf" cx="88" cy="34" r="6"/><rect class="kf" x="128" y="28" width="56" height="12" rx="6"/>
-    <rect class="cg a-glow" x="56" y="54" width="128" height="76" rx="9"/><rect class="k" x="56" y="54" width="128" height="76" rx="9"/><path class="k" d="M68 112h104"/>
-    ${[90, 120, 150].map((x) => `<circle class="kf cc" cx="${x}" cy="102" r="9"/>`).join('')}
-    ${[86, 120, 154].map((x, i) => `<path class="k thin a-rise" style="animation-delay:${i * 0.4}s" d="M${x} 84q-4 -6 0 -12t0 -12"/>`).join('')}`,
-  boil: `${[96, 120, 144].map((x, i) => `<path class="k thin a-rise" style="animation-delay:${i * 0.5}s" d="M${x} 44q-5 -8 0 -16t0 -16"/>`).join('')}
+  oven: (L, sh) => `<rect class="kf" x="36" y="16" width="168" height="130" rx="14"/><circle class="kf" cx="64" cy="34" r="6"/><circle class="kf" cx="88" cy="34" r="6"/><rect class="kf" x="128" y="28" width="56" height="12" rx="6"/>
+    <rect class="cg a-glow" x="56" y="54" width="128" height="76" rx="9"/><rect class="k" x="56" y="54" width="128" height="76" rx="9"/><path class="k" d="M66 116h108"/>
+    <g class="a-bake">${item(sh, 88, 100, 11, L)}${item(sh, 120, 100, 11, L)}${item(sh, 152, 100, 11, L)}</g>
+    ${[86, 120, 154].map((x, i) => `<path class="k thin a-rise" style="animation-delay:${i * 0.4}s" d="M${x} 82q-4 -6 0 -12t0 -12"/>`).join('')}`,
+  boil: (L) => `${[96, 120, 144].map((x, i) => `<path class="k thin a-rise" style="animation-delay:${i * 0.5}s" d="M${x} 44q-5 -8 0 -16t0 -16"/>`).join('')}
     <rect class="kf" x="56" y="58" width="128" height="76" rx="12"/><rect class="kf" x="36" y="68" width="22" height="10" rx="5"/><rect class="kf" x="182" y="68" width="22" height="10" rx="5"/>
-    <ellipse class="cc" cx="120" cy="66" rx="60" ry="7"/>
+    <ellipse ${F(L.liquid || CREAM)} cx="120" cy="66" rx="60" ry="7"/>
     ${[78, 98, 122, 146, 162].map((x, i) => `<circle class="k thin a-bubble" style="animation-delay:${i * 0.33}s" cx="${x}" cy="100" r="4"/>`).join('')}
     ${[100, 120, 140].map((x, i) => `<path class="cr a-flicker" style="animation-delay:${i * 0.2}s" d="M${x} 154q-8 -8 0 -16q8 8 0 16Z"/>`).join('')}`,
-  pan: `<g class="a-shake"><ellipse class="kf" cx="108" cy="98" rx="70" ry="20"/><ellipse class="cg" cx="108" cy="96" rx="56" ry="13"/><rect class="kf cv" x="174" y="92" width="58" height="11" rx="5.5"/>
-    ${[84, 108, 132].map((x, i) => `<circle class="kf cc a-hop" style="animation-delay:${i * 0.18}s" cx="${x}" cy="92" r="7"/>`).join('')}</g>
+  pan: (L, sh) => `<g class="a-shake"><ellipse class="kf" cx="108" cy="98" rx="70" ry="20"/><ellipse ${F(L.dough)} fill-opacity=".45" cx="108" cy="96" rx="56" ry="13"/><rect class="kf cv" x="174" y="92" width="58" height="11" rx="5.5"/>
+    ${[80, 108, 136].map((x, i) => `<g class="a-hop" style="animation-delay:${i * 0.18}s">${item(sh === 'leaf' || sh === 'disc' ? sh : 'ball', x, 90, 8, L)}</g>`).join('')}</g>
     ${[88, 108, 128].map((x, i) => `<path class="cr a-flicker" style="animation-delay:${i * 0.2}s" d="M${x} 148q-8 -8 0 -16q8 8 0 16Z"/>`).join('')}`,
-  pipe: `<g class="a-pipe"><path class="kf cc" d="M146 10L196 38L118 104Z"/><path class="k" d="M146 10q16 2 50 28"/></g>
-    ${[44, 84, 124, 164].map((x, i) => `<g class="a-pop" style="animation-delay:${i * 0.5}s;transform-origin:${x}px 130px"><circle class="kf cc" cx="${x}" cy="130" r="13"/><path class="k thin" d="M${x - 6} 132q6 -10 12 0q-6 6 -10 -2"/></g>`).join('')}`,
-  blend: `<rect class="kf" x="66" y="40" width="108" height="108" rx="12"/><rect class="cg" x="70" y="84" width="100" height="60" rx="8"/>
-    <g class="a-spin"><path class="k thin" d="M120 114m-22 0a22 10 0 1 0 44 0a14 6 0 1 0 -28 0"/></g>
+  pipe: (L) => `<g class="a-pipe"><path class="kf" ${F(CREAM)} d="M146 10L196 38L118 104Z"/><path class="k" d="M146 10q16 2 50 28"/></g>
+    ${[44, 84, 124, 164].map((x, i) => `<g class="a-pop" style="animation-delay:${i * 0.5}s;transform-origin:${x}px 130px"><circle class="kf" ${F(L.cheese === '#5B1D3B' ? CREAM : L.cheese)} cx="${x}" cy="130" r="13"/><path class="k thin" d="M${x - 6} 132q6 -10 12 0q-6 6 -10 -2"/></g>`).join('')}`,
+  blend: (L) => `<rect class="kf" x="66" y="40" width="108" height="108" rx="12"/><rect ${F(L.liquid || L.dough)} x="70" y="84" width="100" height="60" rx="8"/>
+    <g class="a-spin"><path class="k thin" style="stroke:#FFFFFF" d="M120 114m-22 0a22 10 0 1 0 44 0a14 6 0 1 0 -28 0"/></g>
     <g class="a-buzz"><rect class="kf cv" x="111" y="4" width="18" height="84" rx="7"/><path class="kf" d="M104 88h32l-4 12h-24Z"/></g>`,
-  shape: `<rect class="kf" x="52" y="24" width="136" height="28" rx="14"/><rect class="kf" x="52" y="110" width="136" height="28" rx="14"/>
-    <g class="a-roll-s"><g class="a-spin"><circle class="kf cc" cx="120" cy="81" r="24"/><path class="k thin" d="M104 74q16 10 32 0"/></g></g>`,
-  assemble: `<ellipse class="kf" cx="120" cy="134" rx="86" ry="16"/><rect class="kf cg" x="86" y="104" width="68" height="24" rx="7"/><path class="cc" d="M98 106q22 -16 44 0Z"/>
-    <g class="a-drop"><circle class="cr" cx="120" cy="96" r="8"/><path class="k" d="M112 30L118 84M128 30L122 84"/></g>`,
-  serve: `<ellipse class="kf" cx="120" cy="112" rx="96" ry="28"/><ellipse class="k thin" cx="120" cy="110" rx="74" ry="19"/>
-    ${[[84, 106], [120, 100], [156, 106]].map(([x, y]) => `<circle class="kf cg" cx="${x}" cy="${y}" r="15"/><path class="cc" d="M${x - 8} ${y - 2}q8 -10 16 0Z"/>`).join('')}
-    ${[[52, 50], [120, 34], [190, 54], [36, 116], [206, 118]].map(([x, y], i) => `<path class="cg a-twinkle" style="animation-delay:${i * 0.4}s" d="M${x} ${y - 8}L${x + 2} ${y - 2}L${x + 8} ${y}L${x + 2} ${y + 2}L${x} ${y + 8}L${x - 2} ${y + 2}L${x - 8} ${y}L${x - 2} ${y - 2}Z"/>`).join('')}`,
+  shape: (L, sh) => `<rect class="kf" x="52" y="24" width="136" height="28" rx="14"/><rect class="kf" x="52" y="110" width="136" height="28" rx="14"/>
+    <g class="a-roll-s"><g class="a-spin"><circle class="kf" ${F(sh === 'cup' ? L.dough : sh === 'truffle' ? L.dough : L.cheese)} cx="120" cy="81" r="24"/><path class="k thin" d="M104 74q16 10 32 0"/></g></g>`,
+  assemble: (L, sh) => `<ellipse class="kf" cx="120" cy="134" rx="86" ry="16"/>${item(sh, 120, 110, 22, L)}
+    <g class="a-drop"><circle ${F(BERRY)} cx="120" cy="80" r="7"/><path class="k" d="M112 14L118 70M128 14L122 70"/></g>`,
+  serve: (L, sh) => `<ellipse class="kf" cx="120" cy="116" rx="98" ry="28"/><ellipse class="k thin" cx="120" cy="114" rx="76" ry="19"/>
+    ${item(sh, 82, 106, 13, L)}${item(sh, 120, 100, 14, L)}${item(sh, 158, 106, 13, L)}
+    ${[[48, 48], [120, 30], [192, 52], [30, 112], [210, 114]].map(([x, y], i) => `<path class="cg a-twinkle" style="animation-delay:${i * 0.4}s" d="M${x} ${y - 8}L${x + 2} ${y - 2}L${x + 8} ${y}L${x + 2} ${y + 2}L${x} ${y + 8}L${x - 2} ${y + 2}L${x - 8} ${y}L${x - 2} ${y - 2}Z"/>`).join('')}`,
 };
 
-export function action(name) {
-  return `<svg class="act" viewBox="0 0 240 160" aria-hidden="true">${ACTIONS[name] || ACTIONS.serve}</svg>`;
+const DEFAULT_LOOK = { shape: 'ball', dough: '#E3A64E', cheese: '#F3DC8C' };
+export function action(name, look = DEFAULT_LOOK, liquid) {
+  const L = { ...DEFAULT_LOOK, ...look, liquid };
+  const fn = ACTIONS[name] || ACTIONS.serve;
+  return `<svg class="act" viewBox="0 0 240 160" aria-hidden="true">${fn(L, L.shape)}</svg>`;
 }
 
 export const ACTION_LABEL = {
   grate: 'Râper', mix: 'Mélanger', whip: 'Fouetter', chill: 'Au froid', roll: 'Étaler', cut: 'Couper', oven: 'Au four',
   boil: 'Frémir', pan: 'À la poêle', pipe: 'Pocher', blend: 'Mixer', shape: 'Façonner', assemble: 'Monter', serve: 'Servir',
 };
+
+// ───── Le plateau complet, vu du dessus (accueil) ─────
+export function platter() {
+  const u = uid(), rnd = prng(7), cx = 260, cy = 260;
+  let s = `<defs>
+    <radialGradient id="${u}-w" cx="45%" cy="40%" r="70%"><stop offset="0" stop-color="#D9AC74"/><stop offset="1" stop-color="#A9773F"/></radialGradient>
+    <radialGradient id="${u}-melt" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#FFF7DA"/><stop offset="1" stop-color="#F2D27E"/></radialGradient>
+    <radialGradient id="${u}-crust" cx="45%" cy="40%" r="70%"><stop offset="0" stop-color="#F3D59C"/><stop offset="1" stop-color="#CF9E55"/></radialGradient>
+    <radialGradient id="${u}-gold" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#FADD97"/><stop offset=".55" stop-color="#E4A84F"/><stop offset="1" stop-color="#AE6D26"/></radialGradient>
+    <radialGradient id="${u}-cocoa" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#7C503B"/><stop offset="1" stop-color="#331D14"/></radialGradient>
+    <radialGradient id="${u}-berry" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#FF7083"/><stop offset="1" stop-color="#9C0E27"/></radialGradient>
+    <filter id="${u}-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+  </defs>`;
+  s += `<ellipse cx="${cx + 8}" cy="${cy + 16}" rx="232" ry="228" fill="#000" opacity=".45" filter="url(#${u}-blur)"/>`;
+  let b = `<circle cx="${cx}" cy="${cy}" r="232" fill="url(#${u}-w)"/>`;
+  for (let k = 0; k < 9; k++) b += `<circle cx="${cx + rnd() * 6 - 3}" cy="${cy + rnd() * 6 - 3}" r="${r1(30 + k * 23 + rnd() * 6)}" fill="none" stroke="#7E4F22" stroke-opacity=".16" stroke-width="1.4"/>`;
+  b += `<circle cx="${cx}" cy="${cy}" r="230" fill="none" stroke="#EBC696" stroke-opacity=".6" stroke-width="2"/>`;
+  const at = (deg, r) => [cx + Math.cos((deg * Math.PI) / 180) * r, cy + Math.sin((deg * Math.PI) / 180) * r];
+  const pop = (i, inner, x, y) => `<g class="pop" style="--i:${i};transform-origin:${r1(x)}px ${r1(y)}px">${inner}</g>`;
+  let i = 0;
+  // décor : romarin et airelles sur tout le pourtour
+  for (let k = 0; k < 10; k++) { const [x, y] = at(k * 36 + 18, 196); b += pop(i++, rosemary(x, y, 30, k * 36 + 108), x, y); }
+  for (let k = 0; k < 16; k++) { const [x, y] = at(k * 22.5 + 8, 212 - (k % 2) * 30); b += pop(i++, berry(u, x, y, 4.2).replaceAll(`url(#${u}-berry)`, `url(#${u}-berry)`), x, y); }
+  // 1. chèvre (en haut)
+  { const [x, y] = at(-90, 150); b += pop(i++, `<g transform="rotate(-8 ${r1(x)} ${r1(y)})"><rect x="${r1(x - 52)}" y="${r1(y - 20)}" width="80" height="40" rx="20" fill="#8E9894"/>${dots(rnd, x - 12, y, 18, 30, ['#6E7874', '#B3BCB8'], 1.3)}<ellipse cx="${r1(x + 28)}" cy="${r1(y)}" rx="13" ry="20" fill="#FBFAF4" stroke="#7E8884" stroke-width="2.5"/><circle cx="${r1(x + 28)}" cy="${r1(y)}" r="2" fill="#D9C27A"/></g>${[0, 1].map((k) => `<circle cx="${r1(x + 58 + k * 6)}" cy="${r1(y + 26 + k * 18)}" r="15" fill="#FBFAF4" stroke="#7E8884" stroke-width="2.5"/>`).join('')}`, x, y); }
+  // 2. comté
+  { const [x, y] = at(-18, 150); b += pop(i++, `<g transform="rotate(30 ${r1(x)} ${r1(y)})"><path d="M${r1(x - 46)} ${r1(y + 26)}L${r1(x + 40)} ${r1(y - 34)}L${r1(x + 48)} ${r1(y + 22)}Z" fill="#F3DC8C"/><path d="M${r1(x + 40)} ${r1(y - 34)}L${r1(x + 48)} ${r1(y + 22)}" stroke="#B5843A" stroke-width="9" stroke-linecap="round"/>${dots(rnd, x + 12, y + 6, 14, 6, ['#FFF2C2'], 1.6)}</g>${[0, 1, 2].map((k) => `<rect x="${r1(x - 30 + k * 16)}" y="${r1(y + 34)}" width="11" height="30" rx="2" fill="#F3DC8C" stroke="#D9B85E"/>`).join('')}`, x, y); }
+  // 3. brie truffé
+  { const [x, y] = at(54, 150); b += pop(i++, `<g transform="rotate(130 ${r1(x)} ${r1(y)})"><path d="M${r1(x - 48)} ${r1(y + 10)}L${r1(x + 42)} ${r1(y - 26)}Q${r1(x + 54)} ${r1(y)} ${r1(x + 44)} ${r1(y + 28)}Z" fill="#F6EED6"/><path d="M${r1(x + 42)} ${r1(y - 26)}Q${r1(x + 54)} ${r1(y)} ${r1(x + 44)} ${r1(y + 28)}" stroke="#FFFFFF" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M${r1(x - 44)} ${r1(y + 10)}L${r1(x + 47)} ${r1(y + 1)}" stroke="#2A2320" stroke-width="5" stroke-linecap="round"/>${dots(rnd, x + 10, y + 3, 14, 8, ['#2A2320'], 1)}</g>`, x, y); }
+  // 5. roquefort
+  { const [x, y] = at(126, 150); b += pop(i++, `<g transform="rotate(200 ${r1(x)} ${r1(y)})"><path d="M${r1(x - 44)} ${r1(y + 24)}L${r1(x + 40)} ${r1(y - 30)}L${r1(x + 46)} ${r1(y + 22)}Z" fill="#F4F2EA" stroke="#E2DDCF" stroke-width="2"/>${dots(rnd, x + 14, y + 6, 18, 18, ['#4E737A', '#2F4E54', '#7E9CA0'], 1.8)}</g>`, x, y); }
+  // bouchées : étoiles, truffes, gougères
+  { const [x, y] = at(198, 150);
+    b += pop(i++, `<path d="${starPath(x - 22, y - 26, 20, 10, 10)}" fill="url(#${u}-gold)" stroke="#A3662A" stroke-width="1.4"/><path d="${starPath(x + 20, y - 18, 18, 9, -14)}" fill="url(#${u}-gold)" stroke="#A3662A" stroke-width="1.4"/>`, x, y - 22);
+    b += pop(i++, `<circle cx="${r1(x - 18)}" cy="${r1(y + 14)}" r="13" fill="url(#${u}-cocoa)"/><circle cx="${r1(x + 12)}" cy="${r1(y + 22)}" r="13" fill="url(#${u}-cocoa)"/><circle cx="${r1(x + 34)}" cy="${r1(y + 2)}" r="13" fill="url(#${u}-gold)"/>`, x, y + 14); }
+  // 4. Mont d'Or au centre
+  b += pop(i++, `<circle cx="${cx}" cy="${cy}" r="78" fill="#E5CB96"/><circle cx="${cx}" cy="${cy}" r="75" fill="none" stroke="#C8A469"/><circle cx="${cx}" cy="${cy}" r="70" fill="#9A6A3B"/><circle cx="${cx}" cy="${cy}" r="66" fill="#B88451"/><circle cx="${cx}" cy="${cy}" r="64" fill="url(#${u}-crust)"/><path d="${blob(rnd, cx, cy, 34, 14, 0.25)}" fill="url(#${u}-melt)"/><ellipse cx="${cx - 10}" cy="${cy - 12}" rx="12" ry="5" fill="#FFFFFF" opacity=".55"/>${[0, 1, 2, 3, 4].map((k) => `<circle class="bubble" style="animation-delay:${k * 0.6}s" cx="${r1(cx - 16 + rnd() * 32)}" cy="${r1(cy - 14 + rnd() * 28)}" r="${r1(2.5 + rnd() * 2)}" fill="none" stroke="#E7BF62" stroke-width="1.4"/>`).join('')}`, cx, cy);
+  s += `<g class="platter-spin" style="transform-origin:${cx}px ${cy}px">${b}</g>`;
+  s += steam(cx, cy - 30) + steam(cx - 24, cy - 14, 1);
+  s += sparkles([[70, 80, 1.3], [450, 96, 1], [470, 420, 1.2], [56, 430, 1], [260, 20, 0.9]]);
+  return `<svg class="platter" viewBox="0 0 520 520" role="img" aria-label="Le plateau vu du dessus : chèvre, comté, brie truffé, Roquefort et bouchées autour du Mont d’Or chaud">${s}</svg>`;
+}

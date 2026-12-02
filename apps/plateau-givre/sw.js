@@ -1,6 +1,6 @@
 // Service worker : l'appli marche hors ligne au supermarché (réseau d'abord, cache en secours).
-const CACHE = 'plateau-givre-v1';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'illus.js', 'icon.svg', 'icon-192.png', 'manifest.webmanifest',
+const CACHE = 'plateau-givre-v2';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'illus.js', 'icon.svg', 'icon-192.png', 'apple-touch-icon.png', 'manifest.webmanifest',
   'img/comte.jpg', 'img/truffe.jpg', 'img/montdor.jpg', 'img/roquefort.jpg', 'img/chevre.jpg'];
 
 self.addEventListener('install', (e) => {
@@ -14,6 +14,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   const fonts = url.host === 'fonts.googleapis.com' || url.host === 'fonts.gstatic.com';
   if (url.origin !== location.origin && !fonts) return;
+  if (url.pathname.endsWith('.mp4')) return; // vidéos : lecture directe par le navigateur (requêtes partielles)
   e.respondWith(
     fetch(e.request).then((r) => {
       if (r.ok || r.type === 'opaque') { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }

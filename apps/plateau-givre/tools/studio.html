@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../style.css">
+<style>
+  html, body { margin: 0; padding: 0 !important; width: 640px; height: 640px; overflow: hidden; background: #0E1C15; }
+  body::before { display: none; }
+  #v { position: relative; width: 640px; height: 640px; overflow: hidden; background: radial-gradient(120% 90% at 70% 0%, #1F4A37, #0A1611 65%); color: #F5F1E4; font-family: 'Inter', sans-serif; }
+  #v .snow i { animation-name: snowv; }
+  @keyframes snowv { from { transform: translate3d(0, -10px, 0); } to { transform: translate3d(24px, 660px, 0); } }
+  #bar { position: absolute; left: 0; top: 0; height: 5px; background: #E8445E; z-index: 5; }
+  #brand { position: absolute; right: 18px; top: 16px; z-index: 5; font-family: 'Abril Fatface', serif; font-size: 15px; color: #F6D88A; opacity: .9; }
+  #stage { position: absolute; inset: 0; }
+  .eyebrow2 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; color: #E9C36A; }
+  .disp { font-family: 'Abril Fatface', serif; font-weight: 400; line-height: 1.05; }
+  /* intro / outro */
+  .intro .pic { position: absolute; left: 0; right: 0; top: 0; height: 430px; overflow: hidden; }
+  .intro .pic .dish { width: 640px; height: 480px; aspect-ratio: auto; }
+  .intro .shade { position: absolute; left: 0; right: 0; top: 250px; height: 200px; background: linear-gradient(transparent, #0E1C15); }
+  .intro .txt { position: absolute; left: 34px; right: 34px; bottom: 40px; display: grid; gap: 10px; }
+  .intro h1 { font-size: 40px; margin: 0; text-wrap: balance; }
+  .intro .sub { color: #B9CCC0; font-size: 16px; }
+  /* ingrédients */
+  .ingr { position: absolute; inset: 56px 34px 30px; display: grid; align-content: start; gap: 6px; }
+  .ingr h2 { font-size: 38px; margin: 0; color: #F5F1E4; }
+  .ingr .for { color: #B9CCC0; font-size: 15px; margin-bottom: 10px; }
+  .ingr ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+  .ingr li { display: grid; grid-template-columns: 82px 1fr; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.12); font-size: 15px; line-height: 1.25; }
+  .ingr li b { color: #F6D88A; font-variant-numeric: tabular-nums; }
+  .ingr.one ul { grid-template-columns: 1fr; }
+  /* étape */
+  .step .top2 { position: absolute; left: 34px; right: 34px; top: 40px; display: flex; align-items: baseline; gap: 12px; }
+  .step .num { font-family: 'Abril Fatface', serif; font-size: 46px; color: #F6D88A; line-height: 1; }
+  .step .of { color: #B9CCC0; font-size: 15px; }
+  .step .lab { margin-left: auto; }
+  .step .card2 { position: absolute; left: 34px; right: 34px; top: 104px; height: 258px; border-radius: 22px; background: #EAF0EB; display: grid; place-items: center; overflow: hidden; }
+  .step .card2 .act { width: 400px; height: 266px; }
+  .step .cap { position: absolute; left: 34px; right: 34px; top: 380px; display: grid; gap: 10px; }
+  .step .cap p { margin: 0; font-size: 21px; line-height: 1.38; color: #F5F1E4; }
+  .step .cap.long p { font-size: 18px; }
+  .chips2 { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips2 span { padding: 4px 10px; border-radius: 999px; background: rgba(116,194,154,.18); color: #A9E2C4; font-size: 13px; font-weight: 600; }
+  .chips2 .tm { background: #B0253D; color: #fff; display: inline-flex; gap: 5px; align-items: center; }
+  .chips2 .tm svg { width: 15px; height: 15px; fill: none; stroke: #fff; stroke-width: 2; }
+  .cue2 { font-size: 14px; color: #F6D88A; }
+  .cue2 b { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; margin-right: 6px; }
+  /* fin */
+  .outro .pic { position: absolute; left: 0; right: 0; top: 0; height: 330px; overflow: hidden; }
+  .outro .pic .dish { width: 640px; height: 480px; aspect-ratio: auto; margin-top: -60px; }
+  .outro .slate2 { position: absolute; left: 34px; right: 34px; top: 300px; background: #2A3033; border: 7px solid #A87643; border-radius: 16px; padding: 14px 18px; color: #F1EEE4; box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+  .outro .slate2 h3 { font-family: 'Caveat', cursive; font-size: 26px; margin: 0 0 4px; color: #F4D27A; }
+  .outro .slate2 p { font-family: 'Caveat', cursive; font-size: 23px; line-height: 1.25; margin: 0; }
+  .outro .bye { position: absolute; left: 34px; right: 34px; bottom: 34px; display: flex; justify-content: space-between; align-items: baseline; }
+  .outro .bye .disp { font-size: 34px; color: #F6D88A; }
+  .outro .bye span:last-child { color: #B9CCC0; font-size: 14px; }
+</style></head>
+<body><div id="v"><div class="snow" id="snow"></div><div id="bar"></div><div id="brand">Plateau Givré</div><div id="stage"></div></div>
+<script type="module">
+import { RECIPES, PRODUCTS, CHEESES } from '../data.js';
+import { dish, action, ACTION_LABEL } from '../illus.js';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+const PL = { brin: 'brins', 'boîte': 'boîtes', gousse: 'gousses', feuille: 'feuilles', tranche: 'tranches', rouleau: 'rouleaux', botte: 'bottes', sachet: 'sachets', cube: 'cubes', barquette: 'barquettes', 'pincée': 'pincées', 'poignée': 'poignées' };
+const num = (q) => { const w = Math.floor(q), h = q - w; return Math.abs(h - .5) < 1e-6 ? (w ? `${w} ½` : '½') : nf.format(q); };
+const unitOf = (ing) => (ing.u !== undefined ? ing.u : ing.p ? PRODUCTS[ing.p].unit : '');
+const amount = (v, u) => u === 'g' ? `${nf.format(v)} g` : u === 'ml' ? (v >= 10 ? `${nf.format(v / 10)} cl` : `${v} ml`) : !u ? num(v) : `${num(v)} ${v > 1 ? PL[u] || u : u}`;
+const lab = (ing, q) => (q > 1 && ing.pl ? ing.pl : ing.label);
+const norm = (t) => t.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const STOP = new Set(['pour','avec','dans','bien','tres','frais','fraiche','entier','entiere','doux','froid','froide','sans','croute','petit','belle','belles','facultatif','noire','noires','liquide','decor','chacun']);
+const uses = (r, st) => { const t = norm(st.t); return r.ingredients.filter((ing) => norm(ing.label).replace(/[()’'.,]/g, ' ').split(/\s+/).filter((w) => w.length >= 4 && !STOP.has(w)).some((w) => t.includes(w.slice(0, Math.min(w.length, 6))))); };
+const clock = '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>';
+const cheese = Object.fromEntries(CHEESES.map((c) => [c.id, c]));
+
+let s = '';
+for (let i = 0; i < 30; i++) { const x = (i * 37) % 100, d = 8 + ((i * 13) % 8), dl = -((i * 7) % 12), z = 2 + (i % 4); s += `<i style="left:${x}%;width:${z}px;height:${z}px;animation-duration:${d}s;animation-delay:${dl}s"></i>`; }
+document.getElementById('snow').innerHTML = s;
+
+const r = RECIPES.find((x) => x.id === new URLSearchParams(location.search).get('r'));
+const SEG = [];
+SEG.push({ dur: 4.2, kb: true, html: `<div class="intro"><div class="pic">${dish(r.illus, r.title)}</div><div class="shade"></div><div class="txt"><span class="eyebrow2" data-in=".3">${esc(cheese[r.cheese].name)} · ${r.prep + r.cook} min</span><h1 class="disp" data-in=".55">${esc(r.title)}</h1><span class="sub" data-in=".9">La recette en vidéo, étape par étape</span></div></div>` });
+const ings = r.ingredients;
+SEG.push({ dur: Math.min(7, 3.2 + ings.length * 0.32), html: `<div class="ingr${ings.length <= 5 ? ' one' : ''}"><h2 class="disp" data-in=".1">Les ingrédients</h2><span class="for" data-in=".25">pour ${r.base} pièces</span><ul>${ings.map((ing, k) => `<li data-in="${(.4 + k * .12).toFixed(2)}"><b>${amount(ing.q, unitOf(ing))}</b><span>${esc(lab(ing, ing.q))}</span></li>`).join('')}</ul></div>` });
+r.steps.forEach((st, i) => {
+  const u = uses(r, st);
+  const extra = (st.cue ? 1.6 : 0) + (u.length ? .5 : 0);
+  SEG.push({ dur: Math.min(10, Math.max(5, 3.4 + st.t.length * .045 + extra)), html: `<div class="step"><div class="top2" data-in=".05"><span class="num">${i + 1}</span><span class="of">/ ${r.steps.length}</span><span class="eyebrow2 lab">${ACTION_LABEL[st.a] || ''}</span></div><div class="card2" data-in=".15">${action(st.a, r.look)}</div><div class="cap${st.t.length > 170 ? ' long' : ''}"><p data-in=".35">${esc(st.t)}</p>${u.length || st.timer ? `<div class="chips2" data-in=".8">${st.timer ? `<span class="tm">${clock}${st.timer >= 60 ? `${st.timer / 60} h` : `${st.timer} min`}</span>` : ''}${u.map((ing) => `<span>${amount(ing.q, unitOf(ing))} ${esc(lab(ing, ing.q))}</span>`).join('')}</div>` : ''}${st.cue ? `<span class="cue2" data-in="1.4"><b>Repère</b>${esc(st.cue)}</span>` : ''}</div></div>` });
+});
+SEG.push({ dur: 5.2, kb: true, html: `<div class="outro"><div class="pic">${dish(r.illus, r.title)}</div><div class="slate2" data-in=".4"><h3>Le conseil du fromager</h3><p>${esc(r.tip)}</p></div><div class="bye" data-in="1.4"><span class="disp">Bon appétit !</span><span>Plateau Givré · Noël 2026</span></div></div>` });
+let acc = 0; for (const g of SEG) { g.start = acc; acc += g.dur; }
+window.total = acc;
+const stage = document.getElementById('stage'), bar = document.getElementById('bar');
+let cur = -1;
+window.seek = (t) => {
+  let i = SEG.findIndex((g) => t >= g.start && t < g.start + g.dur); if (i < 0) i = SEG.length - 1;
+  const g = SEG[i];
+  if (i !== cur) { stage.innerHTML = g.html; cur = i; void getComputedStyle(stage).opacity; }
+  const local = t - g.start;
+  for (const el of stage.querySelectorAll('[data-in]')) { const p = Math.max(0, Math.min(1, (local - +el.dataset.in) / .5)); const e = 1 - (1 - p) ** 3; el.style.opacity = e; el.style.transform = `translateY(${((1 - e) * 18).toFixed(2)}px)`; }
+  const fin = i === 0 ? 1 : Math.min(1, local / .35), fout = i === SEG.length - 1 ? Math.min(1, (g.dur - local) / .6) : Math.min(1, (g.dur - local) / .3);
+  stage.style.opacity = Math.max(0, Math.min(fin, fout));
+  if (g.kb) { const pic = stage.querySelector('.pic .dish'); if (pic) pic.style.transform = `scale(${(1 + .09 * local / g.dur).toFixed(4)})`; }
+  bar.style.width = `${(t / acc * 100).toFixed(2)}%`;
+  for (const a of document.getAnimations()) {
+    a.pause();
+    const tgt = a.effect && a.effect.target;
+    a.currentTime = (tgt && stage.contains(tgt) ? local : t) * 1000;
+  }
+};
+window.ready = true;
+</script></body></html>
