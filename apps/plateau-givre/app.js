@@ -778,7 +778,7 @@ function renderInstall() {
   const el = $('#install');
   const show = EMBED && isIOS && !standalone && !S.hideInstall && route().tab === 'plateau' && !route().recipe;
   el.hidden = !show;
-  if (show) el.innerHTML = `<div class="inst-ic"><img src="icon-192.png" alt="" width="40" height="40"></div><p><b>Installe Plateau Givré</b>Touche ${IC.share} Partager en bas de Safari, puis « Sur l’écran d’accueil ». Ça marche aussi hors connexion.</p><button class="icon-btn small" data-act="hideinstall" aria-label="Masquer">${IC.close}</button>`;
+  if (show) el.innerHTML = `<div class="inst-ic"><img src="icon-192.png" alt="" width="40" height="40"></div><p><b>Installe Plateau Givré</b><span>Touche ${IC.share} Partager dans Safari, puis « Sur l’écran d’accueil ». Ça marche aussi hors connexion.</span></p><button class="icon-btn small" data-act="hideinstall" aria-label="Masquer">${IC.close}</button>`;
 }
 function splash() {
   let seen = false;
