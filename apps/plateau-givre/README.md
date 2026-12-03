@@ -29,9 +29,12 @@ Dans l'ordre de dégustation, du plus doux au plus puissant. Le chiffre entre pa
 
 ## Ce que fait l'appli
 
+Interface sobre, pensée comme une fiche technique de cuisine : fond clair, filets fins, chiffres en chasse fixe, la couleur de chaque fromage en pastille. Cinq onglets : Plateau, Fromages, Recettes, Courses, Super U.
+
 - **Plateau** : écran d'ouverture et plateau animés, les cinq fromages en étiquettes (force, lait, grammes par invité), l'option sans brebis, le plan du plateau dans l'ordre de dégustation, les 15 bouchées, les accords vins d'Anjou, le planning du 19 au 24 décembre.
-- **Fromages** : une page par fromage, avec sa fiche (lait, famille, affinage, température de service), **la coupe**, ses trois bouchées, la référence Super U et le vin.
-- **Recettes** : sur chaque fiche, la quantité de fromage par bouchée et sa part dans la bouchée, la coupe propre à la bouchée, les quantités recalculées pour le nombre d'invités (le fromage en tête), le coût par pièce, la référence Super U de chaque ingrédient, les étapes à cocher avec les ingrédients utilisés, des repères visuels, des minuteurs, les erreurs à éviter, la conservation et le dressage.
+- **Fromages** : une page par fromage, avec deux onglets : **Fiche** (lait, famille, affinage, température de service, la coupe, référence Super U, vin) et **Recettes** (ses trois bouchées).
+- **Recettes** (onglet) : les quinze fiches techniques classées par fromage, avec un filtre par fromage ; chaque ligne donne le fromage par pièce, sa part, le temps et le service.
+- **Fiche technique** : sur chaque recette, le rendement, la quantité de fromage par bouchée et sa part dans la bouchée, la coupe propre à la bouchée, les quantités recalculées pour le nombre d'invités (le fromage en tête), le coût par pièce, la référence Super U de chaque ingrédient, les étapes à cocher avec les ingrédients utilisés, des repères visuels, des minuteurs, les erreurs à éviter, la conservation et le dressage.
 - **Vidéos** : pour chaque recette, une vidéo animée (MP4, `videos/<recette>.mp4`) qui présente le fromage et sa coupe, les ingrédients puis chaque étape, et deux vidéos de cuisiniers ou de fromagers sur YouTube, vérifiées et citées (intégrées sur le site publié).
 - **Mode pas à pas animé** : une scène animée par geste, avec les vraies formes de la recette, lecture automatique, balayage pour changer d'étape, voix française en option, écran maintenu allumé.
 - **Courses** : les fromages en tête (quantités de chacun), puis une vue **par rayon** ou **par fromage et bouchée**. Quantités additionnées et arrondies au conditionnement, produits Super U exacts quand la fiche Courses U existe (sinon, recherche sur Courses U), cases à cocher, budget estimé, copie de la liste.

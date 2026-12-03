@@ -27,7 +27,7 @@ const NICK = {
 const TEMP = { chaud: 'Chaud', 'tiède': 'Tiède', froid: 'Froid', ambiant: 'Ambiant' };
 const LEVEL = ['', 'Facile', 'Moyen', 'Délicat'];
 
-const fresh = () => ({ guests: 8, sel: RECIPES.map((r) => r.id), got: {}, extras: {}, steps: {}, fam: 'all', q: '', cartView: 'rayon', hideInstall: false, cheese: TASTING[0], noSheep: false });
+const fresh = () => ({ guests: 8, sel: RECIPES.map((r) => r.id), got: {}, extras: {}, steps: {}, fam: 'all', q: '', cartView: 'rayon', hideInstall: false, cheese: TASTING[0], noSheep: false, rfilter: 'all', ctab: 'fiche' });
 let S = load();
 function load() {
   try {
@@ -161,6 +161,7 @@ const pieces = () => S.sel.length * S.guests;
 const svg24 = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IC = {
   board: svg24('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4M12 12L4.6 16.8"/>'),
+  book: svg24('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3Z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/>'),
   wedge: svg24('<path d="M3 17 19 6l2 11Z"/><path d="M3 17v2h18v-2"/><circle cx="11" cy="14" r="1.2"/><circle cx="16" cy="12" r=".9"/>'),
   basket: svg24('<path d="M3 9h18l-2 11H5Z"/><path d="M8 9l4-6 4 6M9 13v4M15 13v4"/>'),
   shop: svg24('<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 2 3 3 0 0 1-5.4 0A3 3 0 0 1 4 11Z"/><path d="M5 13v7h14v-7M10 20v-4h4v4"/>'),
@@ -196,27 +197,19 @@ const tempIcon = (t) => (t === 'chaud' || t === 'tiède' ? IC.flame : IC.flake);
 const force = (n, label = true) => `<span class="force" aria-label="Force ${n} sur 5">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}${label ? `<em>${['', 'Doux', 'Doux', 'Franc', 'Corsé', 'Puissant'][n]}</em>` : ''}</span>`;
 const lum = (h) => { const n = parseInt(h.slice(1), 16); const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const tint = (c) => (c ? `--c:${c.color};--cs:${c.soft};--co:${lum(c.color) > 0.18 ? '#1C1A17' : '#FFFFFF'}` : '');
-function snowLayer(n = 26) {
-  let s = '';
-  for (let i = 0; i < n; i++) {
-    const x = (i * 47) % 100, d = 7 + ((i * 13) % 9), dl = -((i * 7) % 11), sz = 2 + (i % 4);
-    s += `<i style="left:${x}%;width:${sz}px;height:${sz}px;animation-duration:${d}s;animation-delay:${dl}s"></i>`;
-  }
-  return `<div class="snow" aria-hidden="true">${s}</div>`;
-}
 
 // ───── Navigation ─────
 const TABS = [
   { id: 'plateau', label: 'Plateau', icon: IC.board },
   { id: 'fromages', label: 'Fromages', icon: IC.wedge },
+  { id: 'recettes', label: 'Recettes', icon: IC.book },
   { id: 'panier', label: 'Courses', icon: IC.basket },
   { id: 'superu', label: 'Super U', icon: IC.shop },
 ];
 function route() {
   const h = location.hash.replace('#', '');
-  if (h.startsWith('r-') && recipeById[h.slice(2)]) return { tab: 'fromages', recipe: h.slice(2) };
+  if (h.startsWith('r-') && recipeById[h.slice(2)]) return { tab: 'recettes', recipe: h.slice(2) };
   if (h.startsWith('f-') && cheeseById[h.slice(2)]) return { tab: 'fromages', cheese: h.slice(2) };
-  if (h === 'fromages') return { tab: 'fromages', cheese: S.cheese };
   if (TABS.some((t) => t.id === h)) return { tab: h };
   return { tab: 'plateau' };
 }
@@ -229,20 +222,13 @@ function render() {
   const view = r.recipe ? `r-${r.recipe}` : r.cheese ? `f-${r.cheese}` : r.tab;
   const changed = view !== lastView;
   if (r.cheese && S.cheese !== r.cheese) { S.cheese = r.cheese; save(); }
-  main.innerHTML = r.recipe ? viewRecipe(recipeById[r.recipe]) : r.cheese ? viewCheese(cheeseById[r.cheese]) : { plateau: viewPlateau, panier: viewPanier, superu: viewSuperU }[r.tab]();
-  const c = r.recipe ? cheeseById[recipeById[r.recipe].cheese] : r.cheese ? cheeseById[r.cheese] : null;
-  document.documentElement.style.cssText = c ? tint(c) : '';
+  const views = { plateau: viewPlateau, fromages: viewFromages, recettes: viewRecettes, panier: viewPanier, superu: viewSuperU };
+  main.innerHTML = r.recipe ? viewRecipe(recipeById[r.recipe]) : r.cheese ? viewCheese(cheeseById[r.cheese]) : views[r.tab]();
   $('#tabs').innerHTML = TABS.map((t) => `<a href="#${t.id}" class="tab${t.id === r.tab ? ' on' : ''}" ${t.id === r.tab ? 'aria-current="page"' : ''}>${t.icon}<span>${t.label}</span>${t.id === 'panier' ? cartBadge() : ''}</a>`).join('');
   $('#guests-n').textContent = S.guests;
   $('#guests-l').textContent = S.guests > 1 ? 'invités' : 'invité';
-  if (changed) {
-    window.scrollTo(0, 0);
-    main.classList.remove('enter');
-    void main.offsetWidth;
-    main.classList.add('enter');
-  }
+  if (changed) window.scrollTo(0, 0);
   lastView = view;
-  reveal(changed);
   renderTimers();
   renderInstall();
 }
@@ -256,212 +242,180 @@ function rerender() {
   window.scrollTo(0, y);
 }
 
-// Apparition au défilement et compteurs animés.
-let io = null;
-if ('IntersectionObserver' in window && !reduced) {
-  document.documentElement.classList.add('js-rv');
-  io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      e.target.classList.add('in');
-      io.unobserve(e.target);
-      if (e.target.matches('[data-count]')) countUp(e.target);
-      for (const c of $$('[data-count]', e.target)) countUp(c);
-    }
-  }, { rootMargin: '0px 0px -8% 0px' });
-}
-function reveal(animate) {
-  const els = $$('.rv', main);
-  if (!io || !animate) { els.forEach((el) => el.classList.add('in')); $$('[data-count]', main).forEach((el) => { el.dataset.done = '1'; }); return; }
-  els.forEach((el, i) => { el.style.setProperty('--d', `${Math.min(i % 6, 5) * 60}ms`); io.observe(el); });
-}
-function countUp(el) {
-  if (el.dataset.done) return;
-  el.dataset.done = '1';
-  const to = +el.dataset.count, fmt = el.dataset.fmt === 'eur' ? (v) => eur0.format(v) : el.dataset.fmt === 'g' ? (v) => `${Math.round(v)} g` : (v) => Math.round(v).toString();
-  const t0 = performance.now(), dur = 900;
-  const step = (now) => {
-    const p = Math.min(1, (now - t0) / dur), e = 1 - (1 - p) ** 3;
-    el.textContent = fmt(to * e);
-    if (p < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
+const short = (c) => cheeseLabel(c).replace('Mimolette extra-vieille', 'Mimolette');
+const dot = (c) => `<i class="dot" style="${tint(c)}"></i>`;
+const gFor = (id) => recipesOf(id).reduce((s, r) => s + (S.sel.includes(r.id) ? r.cheeseG : 0), 0);
 
 // ───── Onglet Plateau ─────
 function viewPlateau() {
   const t = cartTotals();
   const g = cheesePerGuest();
-  return `
-  <section class="hero">
-    ${snowLayer(18)}
-    <div class="hero-in">
-      <div class="hero-text">
-        <p class="kicker">Réveillon du 24 décembre · le plateau de fromages</p>
-        <h1><span>Le fromage</span> <span>en bouchées</span></h1>
-        <p class="lede">Cinq fromages de caractère, trois bouchées pour chacun. Dans chaque bouchée, c’est le fromage qu’on goûte d’abord : le reste ne fait que l’accompagner.</p>
-        <dl class="stats">
-          <div class="big"><dt>Fromage par invité</dt><dd data-count="${g}" data-fmt="g">${g} g</dd></div>
-          <div><dt>Bouchées par invité</dt><dd data-count="${S.sel.length}">${S.sel.length}</dd></div>
-          <div><dt>Pièces à préparer</dt><dd data-count="${pieces()}">${pieces()}</dd></div>
-          <div><dt>Budget estimé</dt><dd data-count="${Math.round(t.total)}" data-fmt="eur">${eur0.format(t.total)}</dd></div>
-        </dl>
-        <div class="hero-cta">
-          <a class="btn primary" href="#fromages">${IC.wedge}Les cinq fromages</a>
-          <a class="btn ghost" href="#panier">${IC.basket}La liste de courses</a>
-        </div>
+  return `<div class="wrap page">
+    <header class="intro">
+      <p class="label">Réveillon du jeudi 24 décembre · Plateau de fromages</p>
+      <h1>Le plateau de fromages, en quinze bouchées.</h1>
+      <p class="lede">Cinq fromages de caractère, trois bouchées chacun. Dans chaque bouchée, le fromage domine ; le reste l’accompagne.</p>
+    </header>
+    <dl class="figures">
+      <div><dt>Fromage par invité</dt><dd>${g} g</dd></div>
+      <div><dt>Bouchées par invité</dt><dd>${S.sel.length}</dd></div>
+      <div><dt>Pièces à préparer</dt><dd>${pieces()}</dd></div>
+      <div><dt>Budget estimé</dt><dd>${eur0.format(t.total)}</dd></div>
+    </dl>
+    <div class="actions">
+      <a class="btn" href="#recettes">Voir les recettes</a>
+      <a class="btn line" href="#panier">Liste de courses</a>
+    </div>
+
+    <section class="section">
+      <div class="sec-head"><h2>Les fromages</h2><p>Dans l’ordre de dégustation, du plus doux au plus puissant.</p></div>
+      <ol class="rows">${TASTING.map((id, i) => cheeseRow(cheeseById[id], i + 1)).join('')}</ol>
+    </section>
+
+    ${allergyNote()}
+
+    <section class="section split">
+      <div>
+        <div class="sec-head"><h2>Dressage</h2></div>
+        <p class="body">Disposer les bouchées par fromage, du plus doux au plus puissant, dans le sens des aiguilles d’une montre. La boîte de Mont d’Or chaude au centre. Garder un morceau de chaque fromage entier à côté de ses bouchées.</p>
+        <p class="body muted">Servir les bouchées froides d’abord, puis les chaudes en deux fournées.</p>
       </div>
-      <div class="hero-art">${platter()}</div>
-    </div>
-  </section>
+      <figure class="diagram">${boardDiagram()}</figure>
+    </section>
 
-  <section class="wrap block">
-    <div class="sec-head rv"><h2>Les cinq fromages</h2><p>Du plus doux au plus puissant, dans l’ordre où on les goûte. Touche un fromage pour ses bouchées.</p></div>
-    <div class="labels">${TASTING.map((id, i) => cheeseLabelCard(cheeseById[id], i + 1)).join('')}</div>
-  </section>
+    <section class="section">
+      <div class="sec-head"><h2>Accords</h2><p>Vins d’Anjou et de Loire, à moins de 30 km.</p></div>
+      <table class="table">
+        <thead><tr><th>Fromage</th><th>Vin</th><th class="hide-s">Pourquoi</th></tr></thead>
+        <tbody>${TASTING.map((id) => { const c = cheeseById[id]; return `<tr><td>${dot(c)}${esc(short(c))}</td><td><b>${esc(c.wine.name)}</b></td><td class="hide-s muted">${esc(c.wine.note)}</td></tr>`; }).join('')}</tbody>
+      </table>
+    </section>
 
-  ${allergyBlock()}
+    <section class="section">
+      <div class="sec-head"><h2>Planning</h2><p>Presque tout se prépare à l’avance.</p></div>
+      <ol class="plan">${PLANNING.map((p) => `<li><time>${esc(p.when)}</time><div><h3>${esc(p.title)}</h3><ul>${p.items.map((it) => `<li>${esc(it)}</li>`).join('')}</ul>${p.r ? `<p class="links">${p.r.map((id) => `<a href="#r-${id}">${esc(NICK[id])}</a>`).join('')}</p>` : ''}</div></li>`).join('')}</ol>
+    </section>
 
-  <section class="wrap block split">
-    <div class="rv">
-      <div class="sec-head"><h2>Dresser le plateau</h2></div>
-      <p>Dispose les bouchées par fromage, <strong>du plus doux au plus puissant</strong>, dans le sens des aiguilles d’une montre. La boîte de Mont d’Or chaude trône au centre, et chaque fromage garde un morceau entier à côté de ses bouchées : on voit d’où vient chaque goût.</p>
-      <ol class="tasting">${TASTING.map((id, i) => { const c = cheeseById[id]; return `<li style="${tint(c)}"><b>${i + 1}</b><span><strong>${esc(cheeseLabel(c))}</strong><small>${esc(c.family)}</small></span>${force(c.force, false)}</li>`; }).join('')}</ol>
-    </div>
-    <figure class="diagram rv">${boardDiagram()}<figcaption>Vue du dessus : de 1 à 5, du plus doux au plus fort.</figcaption></figure>
-  </section>
-
-  <section class="wrap block">
-    <div class="sec-head rv"><h2>Les 15 bouchées</h2><p>Trois par fromage. Le chiffre, c’est le fromage dans chaque bouchée.</p></div>
-    <div class="reel" id="reel" tabindex="0" aria-label="Les 15 bouchées">
-      ${TASTING.flatMap((id) => recipesOf(id)).map((r) => { const c = cheeseById[r.cheese]; return `<a class="reel-item" href="#r-${r.id}" style="${tint(c)}"><span class="reel-pic">${dish(r.illus, r.title)}<span class="reel-g">${r.cheeseG} g</span></span><span class="reel-cap"><small>${esc(cheeseLabel(c))}</small>${esc(NICK[r.id])}</span></a>`; }).join('')}
-    </div>
-    <div class="reel-nav"><button class="icon-btn" data-act="reel" data-dir="-1" aria-label="Bouchées précédentes">${IC.prev}</button><button class="icon-btn" data-act="reel" data-dir="1" aria-label="Bouchées suivantes">${IC.next}</button></div>
-  </section>
-
-  <section class="wrap block">
-    <div class="sec-head rv"><h2>Accords vins d’Anjou</h2><p>Un vin par fromage, presque tous à moins de 30 km de Saint-Georges-sur-Loire.</p></div>
-    <ul class="wines">${TASTING.map((id) => { const c = cheeseById[id]; return `<li class="rv" style="${tint(c)}">${IC.wine}<div><b>${esc(c.wine.name)}</b><span>avec le ${esc(cheeseLabel(c))}</span><p>${esc(c.wine.note)}</p></div></li>`; }).join('')}</ul>
-  </section>
-
-  <section class="wrap block">
-    <div class="sec-head rv"><h2>Planning jusqu’au réveillon</h2><p>Presque tout se prépare à l’avance. Le jour J, on sort les fromages à temps et on fait les cuissons minute.</p></div>
-    <ol class="timeline">${PLANNING.map((p) => `<li class="rv"><time>${esc(p.when)}</time><div><h3>${esc(p.title)}</h3><ul>${p.items.map((it) => `<li>${esc(it)}</li>`).join('')}</ul>${p.r ? `<p class="chips">${p.r.map((id) => `<a class="chip" href="#r-${id}" style="${tint(cheeseById[recipeById[id].cheese])}">${esc(NICK[id])}</a>`).join('')}</p>` : ''}</div></li>`).join('')}</ol>
-  </section>
-
-  <section class="wrap block credits">
-    <h2>Crédits</h2>
-    <p>Photos des fromages : Wikimedia Commons. ${CHEESES.map((c) => `<a href="${c.credit.src}" target="_blank" rel="noopener">${esc(c.name)}</a> par ${esc(c.credit.author)} (${esc(c.credit.license)})`).join(' · ')}.</p>
-    <p>Bouchées, scènes et vidéos animées dessinées pour l’appli. Vidéos de cuisiniers : YouTube, chaque chaîne est citée. Prix estimés, à vérifier en magasin.</p>
+    <footer class="credits">
+      <p>Photos des fromages : Wikimedia Commons. ${CHEESES.map((c) => `<a href="${c.credit.src}" target="_blank" rel="noopener">${esc(c.name)}</a>, ${esc(c.credit.author)} (${esc(c.credit.license)})`).join(' · ')}.</p>
+      <p>Illustrations et vidéos animées réalisées pour l’appli. Vidéos de cuisiniers : YouTube, chaque chaîne est citée. Prix estimés.</p>
+    </footer>
+  </div>`;
+}
+function cheeseRow(c, n) {
+  return `<li><a class="row" href="#f-${c.id}">
+    <span class="row-n">${n}</span>
+    <img class="row-img" src="${c.img}" alt="" loading="lazy" width="800" height="533">
+    <span class="row-main"><b>${dot(c)}${esc(cheeseLabel(c))}</b><small>${esc(c.id === 'roquefort' && S.noSheep ? 'Persillé · vache' : `${c.family} · ${c.milk.split(',')[0].toLowerCase()}`)}</small></span>
+    <span class="row-side">${force(c.force, false)}<small class="mono">${gFor(c.id)} g / invité</small></span>
+    ${IC.next}
+  </a></li>`;
+}
+function allergyNote() {
+  return `<section class="note-box">
+    <h3>Allergies</h3>
+    <p>Aucune recette ne contient de lait de chèvre. Le Roquefort est au lait de brebis ; une allergie au chèvre s’étend souvent à la brebis. L’option ci-dessous le remplace partout par la Fourme d’Ambert, au lait de vache.</p>
+    <label class="switch"><input type="checkbox" data-act="nosheep" ${S.noSheep ? 'checked' : ''}><span></span>Fourme d’Ambert à la place du Roquefort</label>
   </section>`;
 }
-function cheeseLabelCard(c, n) {
-  const rs = recipesOf(c.id);
-  const g = rs.reduce((s, r) => s + (S.sel.includes(r.id) ? r.cheeseG : 0), 0);
-  return `<a class="label-card rv" href="#f-${c.id}" style="${tint(c)}">
-    <span class="lc-pic"><img src="${c.img}" alt="${esc(c.full)}" loading="lazy" width="800" height="533"><b class="lc-n">${n}</b></span>
-    <span class="lc-body">
-      <span class="lc-name">${esc(cheeseLabel(c))}</span>
-      <span class="lc-meta">${esc(c.id === 'roquefort' && S.noSheep ? 'Vache' : c.milk)} · ${esc(c.family)}</span>
-      ${force(c.force)}
-      <span class="lc-mini">${rs.map((r) => `<span>${dish(r.illus, r.title)}</span>`).join('')}</span>
-      <span class="lc-g"><strong>${g} g</strong> par invité, en ${rs.length} bouchées</span>
-    </span>
-  </a>`;
-}
-function allergyBlock() {
-  return `<section class="wrap block"><div class="allergy rv">
-    ${IC.milk}<div><h3>Sans chèvre, et sans brebis si besoin</h3>
-    <p>Aucune recette n’utilise de lait de chèvre. Seul le Roquefort est au lait de brebis, et beaucoup de personnes allergiques au chèvre réagissent aussi à la brebis : vérifie avec ta sœur. En un geste, la Fourme d’Ambert (lait de vache) le remplace partout : courses, ingrédients, quantités.</p>
-    <label class="switch"><input type="checkbox" data-act="nosheep" ${S.noSheep ? 'checked' : ''}><span></span>Remplacer le Roquefort par la Fourme d’Ambert</label></div>
-  </div></section>`;
-}
 function boardDiagram() {
-  const cx = 160, cy = 160, R = 140, r0 = 50;
-  const ink = { truffe: '#F4EEE6', comte: '#3A2A08', montdor: '#FFF4E2', mimolette: '#3A1604', roquefort: '#F2F7F9' };
-  let s = `<circle cx="${cx}" cy="${cy}" r="${R + 8}" class="dg-board"/>`;
+  const cx = 160, cy = 160, R = 136, r0 = 50;
+  let s = `<circle cx="${cx}" cy="${cy}" r="${R + 6}" class="dg-rim"/>`;
   TASTING.forEach((id, i) => {
     const c = cheeseById[id];
     const a0 = ((-90 + i * 72) * Math.PI) / 180, a1 = ((-90 + (i + 1) * 72) * Math.PI) / 180, am = (a0 + a1) / 2;
     const p = (a, rr) => `${(cx + Math.cos(a) * rr).toFixed(1)} ${(cy + Math.sin(a) * rr).toFixed(1)}`;
-    s += `<g class="dg-sec" style="--i:${i}"><path d="M${p(a0, r0)}L${p(a0, R)}A${R} ${R} 0 0 1 ${p(a1, R)}L${p(a1, r0)}A${r0} ${r0} 0 0 0 ${p(a0, r0)}Z" fill="${c.color}" stroke="#FFFFFF" stroke-opacity=".5" stroke-width="2"/>`;
-    const [lx, ly] = p(am, 96).split(' ');
-    const name = cheeseLabel(c).replace('Mimolette extra-vieille', 'Mimolette').replace('Fourme d’Ambert', 'Fourme');
-    s += `<text x="${lx}" y="${ly}" text-anchor="middle" fill="${ink[id]}" font-size="15" font-weight="800">${i + 1}</text><text x="${lx}" y="${(+ly + 16).toFixed(1)}" text-anchor="middle" fill="${ink[id]}" font-size="11">${esc(name)}</text></g>`;
+    s += `<path d="M${p(a0, r0)}L${p(a0, R)}A${R} ${R} 0 0 1 ${p(a1, R)}L${p(a1, r0)}A${r0} ${r0} 0 0 0 ${p(a0, r0)}Z" class="dg-sec"/>`;
+    const [lx, ly] = p(am, 94).split(' ');
+    s += `<circle cx="${lx}" cy="${(+ly - 16).toFixed(1)}" r="5" fill="${c.color}" class="dg-dot"/><text x="${lx}" y="${(+ly + 3).toFixed(1)}" text-anchor="middle" class="dg-n">${i + 1}</text><text x="${lx}" y="${(+ly + 18).toFixed(1)}" text-anchor="middle" class="dg-t">${esc(short(c).replace('Fourme d’Ambert', 'Fourme'))}</text>`;
   });
-  s += `<circle cx="${cx}" cy="${cy}" r="${r0 - 6}" fill="#E5CB96" stroke="#9A6A3B" stroke-width="4"/><circle cx="${cx}" cy="${cy}" r="${r0 - 14}" fill="#F7DD9A"/><text x="${cx}" y="${cy - 2}" text-anchor="middle" fill="#4A2E10" font-size="11" font-weight="700">Mont d’Or</text><text x="${cx}" y="${cy + 12}" text-anchor="middle" fill="#4A2E10" font-size="10">chaud</text>`;
+  s += `<circle cx="${cx}" cy="${cy}" r="${r0 - 8}" class="dg-center"/><text x="${cx}" y="${cy - 1}" text-anchor="middle" class="dg-t b">Mont d’Or</text><text x="${cx}" y="${cy + 13}" text-anchor="middle" class="dg-t">chaud</text>`;
   return `<svg viewBox="0 0 320 320" role="img" aria-label="Plan du plateau : cinq secteurs du plus doux au plus fort, Mont d’Or chaud au centre">${s}</svg>`;
 }
 
-// ───── Onglet Fromages : une page par fromage ─────
-function cheeseSwitch(cur) {
-  return `<nav class="cswitch" aria-label="Choisir un fromage">${TASTING.map((id, i) => { const c = cheeseById[id]; return `<a href="#f-${id}" class="${id === cur ? 'on' : ''}" style="${tint(c)}" ${id === cur ? 'aria-current="page"' : ''}><b>${i + 1}</b>${esc(cheeseLabel(c).replace('Mimolette extra-vieille', 'Mimolette'))}</a>`; }).join('')}</nav>`;
+// ───── Onglet Fromages ─────
+function viewFromages() {
+  return `<div class="wrap page">
+    <header class="page-head"><h1>Fromages</h1><p>Cinq fromages, du plus doux au plus puissant. Chaque fiche donne la coupe, la température de service et les trois recettes.</p></header>
+    <ol class="rows">${TASTING.map((id, i) => cheeseRow(cheeseById[id], i + 1)).join('')}</ol>
+    ${allergyNote()}
+  </div>`;
 }
 function viewCheese(c) {
   const rs = recipesOf(c.id);
   const idx = TASTING.indexOf(c.id);
   const P = prod(c.product);
-  const g = rs.reduce((s, r) => s + (S.sel.includes(r.id) ? r.cheeseG : 0), 0);
   const swap = c.id === 'roquefort' && S.noSheep;
-  return `<div class="cheese-page">
-    ${cheeseSwitch(c.id)}
-    <section class="ch-hero">
-      <img src="${c.img}" alt="${esc(c.full)}" width="800" height="533">
-      <div class="ch-hero-in wrap">
-        <p class="kicker">Fromage ${idx + 1} sur 5 · ${esc(c.region)}</p>
+  const tab = S.ctab === 'recettes' ? 'recettes' : 'fiche';
+  const seg = (id, label) => `<button class="${tab === id ? 'on' : ''}" data-act="ctab" data-v="${id}" aria-pressed="${tab === id}">${label}</button>`;
+  return `<div class="wrap page" style="${tint(c)}">
+    <nav class="crumbs"><a href="#fromages">Fromages</a><span>/</span>${esc(short(c))}</nav>
+    <header class="ch-head">
+      <img class="ch-img" src="${c.img}" alt="${esc(c.full)}" width="800" height="533">
+      <div>
+        <p class="label">${dot(c)}Fromage ${idx + 1} sur 5 · ${esc(c.region)}</p>
         <h1>${esc(swap ? 'Fourme d’Ambert' : c.name)}</h1>
-        <p class="ch-full">${esc(swap ? 'Fourme d’Ambert AOP, lait de vache (à la place du Roquefort)' : c.full)}</p>
-        ${force(swap ? 3 : c.force)}
+        <p class="lede">${esc(swap ? 'Fourme d’Ambert AOP, au lait de vache, à la place du Roquefort.' : c.full)}</p>
+        <p class="ch-force">${force(swap ? 3 : c.force)}</p>
       </div>
-    </section>
-    <div class="wrap">
-      ${c.sheep ? `<div class="allergy small rv">${IC.milk}<div><p>${swap ? 'La Fourme d’Ambert (lait de vache) remplace le Roquefort dans les courses et les ingrédients. Les étapes disent « Roquefort » : fais pareil avec la fourme.' : 'Le Roquefort est au lait de brebis. Si l’allergie de ta sœur concerne aussi la brebis, remplace-le par la Fourme d’Ambert.'}</p><label class="switch"><input type="checkbox" data-act="nosheep" ${S.noSheep ? 'checked' : ''}><span></span>Fourme d’Ambert à la place</label></div></div>` : ''}
-      <p class="ch-profile rv">${esc(c.profile)}</p>
-      <dl class="fiche rv">
-        <div>${IC.milk}<dt>Lait</dt><dd>${esc(swap ? 'Vache, pasteurisé' : c.milk)}</dd></div>
-        <div>${IC.wedge}<dt>Famille</dt><dd>${esc(swap ? 'Persillé' : c.family)}</dd></div>
-        <div>${IC.clock}<dt>Affinage</dt><dd>${esc(swap ? '28 jours minimum' : c.aging)}</dd></div>
-        <div>${IC.thermo}<dt>Service</dt><dd>${esc(c.temp)}</dd></div>
+    </header>
+    <div class="seg" role="tablist" aria-label="Fiche ou recettes">${seg('fiche', 'Fiche')}${seg('recettes', `Recettes (${rs.length})`)}</div>
+    ${tab === 'fiche' ? `
+      <dl class="spec">
+        <div><dt>Lait</dt><dd>${esc(swap ? 'Vache, pasteurisé' : c.milk)}</dd></div>
+        <div><dt>Famille</dt><dd>${esc(swap ? 'Persillé' : c.family)}</dd></div>
+        <div><dt>Affinage</dt><dd>${esc(swap ? '28 jours minimum' : c.aging)}</dd></div>
+        <div><dt>Région</dt><dd>${esc(swap ? 'Auvergne' : c.region)}</dd></div>
+        <div class="wide"><dt>Service</dt><dd>${esc(c.temp)}</dd></div>
       </dl>
-      <div class="cut-box rv">${IC.knife}<div><h3>La coupe</h3><p>${esc(c.cut)}</p></div></div>
-      <p class="ch-why rv">${esc(c.why)}</p>
-
-      <section class="block">
-        <div class="sec-head rv"><h2>Ses trois bouchées</h2><p><strong>${g} g</strong> de ${esc(cheeseLabel(c).toLowerCase())} par invité.</p></div>
-        <div class="cards">${rs.map(recipeCard).join('')}</div>
+      <section class="block"><h3 class="h-small">Profil</h3><p class="body">${esc(c.profile)}</p></section>
+      <section class="block box"><h3 class="h-small">La coupe</h3><p class="body">${esc(c.cut)}</p></section>
+      <section class="block"><h3 class="h-small">Pourquoi ce fromage</h3><p class="body">${esc(c.why)}</p></section>
+      ${c.sheep ? `<section class="block box"><h3 class="h-small">Lait de brebis</h3><p class="body">${swap ? 'La Fourme d’Ambert remplace le Roquefort dans les courses et les ingrédients. Les étapes disent « Roquefort » : faire de même avec la fourme.' : 'Option sans brebis : la Fourme d’Ambert, au lait de vache, mêmes quantités et mêmes gestes.'}</p><label class="switch"><input type="checkbox" data-act="nosheep" ${S.noSheep ? 'checked' : ''}><span></span>Fourme d’Ambert à la place</label></section>` : ''}
+      <section class="block"><h3 class="h-small">Au Super U</h3>
+        <a class="ref-row" href="${productLink(P)}" target="_blank" rel="noopener"><span><b>${esc(P.ref || P.name)}</b>${P.alt ? `<small>${esc(P.alt)}</small>` : ''}</span>${IC.ext}</a>
       </section>
-
-      <section class="block buy-block rv">
-        <h2>Au Super U</h2>
-        <p>${esc(swap ? 'En libre-service : Fourme d’Ambert U de nos Régions, 220 g.' : c.buy)}</p>
-        <div class="buy-ref">${IC.basket}<div><b>${esc(P.ref || P.name)}</b>${P.alt ? `<small>${esc(P.alt)}</small>` : ''}</div><a class="btn small ghost" href="${productLink(P)}" target="_blank" rel="noopener">${IC.ext}Courses U</a></div>
-        <div class="buy-ref wine-ref">${IC.wine}<div><b>${esc(c.wine.name)}</b><small>${esc(c.wine.note)}</small></div></div>
-      </section>
-
-      <nav class="r-pager" aria-label="Autres fromages">
-        ${idx > 0 ? `<a href="#f-${TASTING[idx - 1]}" style="${tint(cheeseById[TASTING[idx - 1]])}"><span><small>Plus doux</small>${esc(cheeseLabel(cheeseById[TASTING[idx - 1]]))}</span></a>` : '<span></span>'}
-        ${idx < 4 ? `<a href="#f-${TASTING[idx + 1]}" class="nx" style="${tint(cheeseById[TASTING[idx + 1]])}"><span><small>Plus fort</small>${esc(cheeseLabel(cheeseById[TASTING[idx + 1]]))}</span></a>` : '<span></span>'}
-      </nav>
-    </div>
+      <section class="block"><h3 class="h-small">Accord</h3><p class="body"><b>${esc(c.wine.name)}.</b> ${esc(c.wine.note)}</p></section>
+    ` : `
+      <p class="muted body">${gFor(c.id)} g de ${esc(short(c).toLowerCase())} par invité, en ${rs.length} bouchées.</p>
+      <ul class="recipe-list">${rs.map(recipeRow).join('')}</ul>
+    `}
+    <nav class="pager" aria-label="Autres fromages">
+      ${idx > 0 ? `<a href="#f-${TASTING[idx - 1]}"><small>Précédent</small>${esc(short(cheeseById[TASTING[idx - 1]]))}</a>` : '<span></span>'}
+      ${idx < 4 ? `<a class="nx" href="#f-${TASTING[idx + 1]}"><small>Suivant</small>${esc(short(cheeseById[TASTING[idx + 1]]))}</a>` : '<span></span>'}
+    </nav>
   </div>`;
 }
-function meter(r, big = false) {
-  const c = cheeseById[r.cheese];
-  return `<span class="meter${big ? ' big' : ''}"><span class="m-g"><strong>${r.cheeseG} g</strong> de ${esc(cheeseLabel(c).toLowerCase().replace('mimolette extra-vieille', 'mimolette'))}${big ? ' par bouchée' : ''}</span><span class="m-bar" role="img" aria-label="Le fromage fait ${r.share} % de la bouchée"><i style="width:${r.share}%"></i></span><span class="m-pct">${r.share} % de la bouchée</span></span>`;
+
+// ───── Onglet Recettes : les fiches, fromage par fromage ─────
+function viewRecettes() {
+  const f = TASTING.includes(S.rfilter) ? S.rfilter : 'all';
+  const ids = f === 'all' ? TASTING : [f];
+  const chip = (id, label) => `<button class="chip${f === id ? ' on' : ''}" data-act="rfilter" data-v="${id}" aria-pressed="${f === id}">${label}</button>`;
+  return `<div class="wrap page">
+    <header class="page-head"><h1>Recettes</h1><p>Quinze fiches techniques, trois par fromage. Quantités pour ${S.guests} invités, une pièce chacun.</p></header>
+    <div class="chips" role="group" aria-label="Filtrer par fromage">${chip('all', 'Tous')}${TASTING.map((id) => chip(id, `${dot(cheeseById[id])}${esc(short(cheeseById[id]))}`)).join('')}</div>
+    ${ids.map((id) => { const c = cheeseById[id]; return `<section class="r-group" style="${tint(c)}">
+      <div class="r-group-head"><h2>${dot(c)}${esc(cheeseLabel(c))}</h2><a href="#f-${c.id}">Fiche du fromage ${IC.next}</a></div>
+      <p class="muted small">${gFor(id)} g par invité · ${esc(c.family)}</p>
+      <ul class="recipe-list">${recipesOf(id).map(recipeRow).join('')}</ul>
+    </section>`; }).join('')}
+  </div>`;
 }
-function recipeCard(r) {
+function recipeRow(r) {
   const on = S.sel.includes(r.id);
-  const done = (S.steps[r.id] || []).length;
-  return `<article class="card rv${on ? '' : ' off'}">
-    <a class="card-link" href="#r-${r.id}" aria-label="${esc(r.title)}">
-      <span class="card-pic">${dish(r.illus, r.title)}<span class="vid-badge">${IC.video}Vidéo</span></span>
-      <span class="card-body"><h3>${esc(r.title)}</h3>${meter(r)}<p>${esc(r.short)}</p>
-        <span class="meta"><span>${IC.clock}${r.prep + r.cook} min</span><span class="t-${r.temp}">${tempIcon(r.temp)}${TEMP[r.temp]}</span><span>${LEVEL[r.level]}</span><span>${IC.euro}${eur.format(recipeCost(r) / made(r))}/pièce</span>${done ? `<span class="ok">${IC.check}${done}/${r.steps.length}</span>` : ''}</span></span>
+  return `<li class="rrow${on ? '' : ' off'}">
+    <a href="#r-${r.id}">
+      <span class="rrow-img">${dish(r.illus, r.title)}</span>
+      <span class="rrow-main"><b>${esc(r.title)}</b>
+        <span class="specline"><span>${r.cheeseG} g de fromage</span><span>${r.share} %</span><span>${r.prep + r.cook} min</span><span>${TEMP[r.temp]}</span></span>
+      </span>
     </a>
-    <label class="switch"><input type="checkbox" data-act="sel" data-id="${r.id}" ${on ? 'checked' : ''}><span></span>Dans mes courses</label>
-  </article>`;
+    <label class="tick" title="Dans mes courses"><input type="checkbox" data-act="sel" data-id="${r.id}" ${on ? 'checked' : ''}><span>${IC.check}</span><em>Courses</em></label>
+  </li>`;
 }
 
+// ───── Fiche technique d'une recette ─────
 const time = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}` : `${m} min`);
 function viewRecipe(r) {
   const c = cheeseById[r.cheese];
@@ -472,88 +426,92 @@ function viewRecipe(r) {
   const order = TASTING.flatMap((id) => recipesOf(id));
   const oi = order.indexOf(r), prev = order[(oi + order.length - 1) % order.length], next = order[(oi + 1) % order.length];
   const swap = c.id === 'roquefort' && S.noSheep;
-  return `<article class="recipe">
-    <div class="r-hero"><div class="kb">${dish(r.illus, r.title)}</div>
-      <a class="back" href="#f-${c.id}">${IC.back}<span>${esc(cheeseLabel(c).replace('Mimolette extra-vieille', 'Mimolette'))}</span></a>
-    </div>
-    <div class="wrap r-main">
-      <p class="kicker">${esc(cheeseLabel(c))} · bouchée ${k + 1} sur 3 · ${TEMP[r.temp]}</p>
+  return `<article class="wrap page recipe" style="${tint(c)}">
+    <nav class="crumbs"><a href="#recettes">Recettes</a><span>/</span><a href="#f-${c.id}">${esc(short(c))}</a><span>/</span>${k + 1} sur 3</nav>
+    <header class="r-head">
+      <p class="label">${dot(c)}${esc(cheeseLabel(c))} · Fiche technique</p>
       <h1>${esc(r.title)}</h1>
       <p class="lede">${esc(r.short)}</p>
-      <div class="cheese-panel">
-        ${meter(r, true)}
-        <div class="cp-cut">${IC.knife}<div><b>La coupe</b><p>${esc(r.cut)}</p></div></div>
-        ${swap ? `<p class="cp-swap">${IC.milk}Avec la fourme d’Ambert à la place du Roquefort : mêmes quantités, mêmes gestes.</p>` : ''}
-      </div>
-      <dl class="facts">
+    </header>
+    <div class="r-top">
+      <figure class="r-img">${dish(r.illus, r.title)}</figure>
+      <dl class="spec tight">
+        <div><dt>Rendement</dt><dd>${made(r)} pièces</dd></div>
+        <div><dt>Fromage / pièce</dt><dd>${r.cheeseG} g · ${r.share} %</dd></div>
         <div><dt>Préparation</dt><dd>${time(r.prep)}</dd></div>
-        <div><dt>Cuisson</dt><dd>${r.cook ? time(r.cook) : 'aucune'}</dd></div>
-        <div><dt>Repos</dt><dd>${r.rest ? time(r.rest) : 'aucun'}</dd></div>
-        <div><dt>Coût</dt><dd>${eur.format(cost / made(r))}<small> la pièce</small></dd></div>
+        <div><dt>Cuisson</dt><dd>${r.cook ? time(r.cook) : '—'}</dd></div>
+        <div><dt>Repos</dt><dd>${r.rest ? time(r.rest) : '—'}</dd></div>
+        <div><dt>Service</dt><dd>${TEMP[r.temp]}</dd></div>
+        <div><dt>Niveau</dt><dd>${LEVEL[r.level]}</dd></div>
+        <div><dt>Coût / pièce</dt><dd>${eur.format(cost / made(r))}</dd></div>
       </dl>
-      <div class="r-actions">
-        <button class="btn primary" data-act="play" data-id="${r.id}">${IC.play}Pas à pas animé</button>
-        <button class="btn ghost" data-act="jump" data-to="videos">${IC.video}Vidéos</button>
-      </div>
-      <nav class="r-nav" aria-label="Sections de la recette">
-        <button data-act="jump" data-to="ingredients">Ingrédients</button><button data-act="jump" data-to="etapes">Étapes</button><button data-act="jump" data-to="videos">Vidéos</button><button data-act="jump" data-to="astuces">Astuces</button>
-      </nav>
-      <p class="ahead"><b>À l’avance</b> ${esc(r.ahead)}</p>
-
-      <div class="r-grid">
-        <section class="ingredients" id="ingredients">
-          <div class="ing-head"><h2>Ingrédients</h2>
-            <div class="stepper small" role="group" aria-label="Nombre d’invités">
-              <button data-act="guests" data-d="-1" aria-label="Un invité de moins">${IC.minus}</button><span><b>${made(r)}</b> pièces</span><button data-act="guests" data-d="1" aria-label="Un invité de plus">${IC.plus}</button>
-            </div></div>
-          ${r.minBase && S.guests < r.base ? `<p class="note">${esc(r.minBase)}</p>` : ''}
-          <ul class="ing">${[...r.ingredients].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((ing) => { const q = qtyFor(ing, r); const P = ing.p ? prod(ing.p) : null; return `<li class="${ing.main ? 'main' : ''}"><b>${fmtQty(ing, q)}</b><span>${esc(labelOf(ing, q))}${ing.note ? `<small>${esc(ing.note)}</small>` : ''}${P?.ref ? `<small class="ref">Super U : ${esc(P.ref)}</small>` : ''}</span></li>`; }).join('')}</ul>
-          <p class="cost">${IC.euro}<span>Environ <b>${eur.format(cost)}</b> pour ${made(r)} pièces, placard non compté.</span></p>
-          <label class="switch"><input type="checkbox" data-act="sel" data-id="${r.id}" ${on ? 'checked' : ''}><span></span>Ajouter ces ingrédients à mes courses</label>
-          <h3>Matériel</h3>
-          <ul class="tools">${r.tools.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-        </section>
-        <section class="steps" id="etapes">
-          <h2>Étapes</h2>
-          <ol>${r.steps.map((st, i) => { const d = doneSteps.includes(i); const used = stepIngredients(r, st); return `<li class="${d ? 'done' : ''}">
-            <button class="step-check" data-act="step" data-id="${r.id}" data-i="${i}" aria-pressed="${d}" aria-label="Étape ${i + 1} ${d ? 'faite' : 'à faire'}">${d ? IC.check : `<span>${i + 1}</span>`}</button>
-            <div><span class="step-act">${action(st.a, r.look, st.liquid)}<em>${ACTION_LABEL[st.a] || ''}</em></span><p>${esc(st.t)}</p>
-            ${used.length ? `<p class="uses">${used.map((ing) => { const q = qtyFor(ing, r); return `<span class="${ing.main ? 'main' : ''}">${fmtQty(ing, q)} ${esc(labelOf(ing, q))}</span>`; }).join('')}</p>` : ''}
-            ${st.cue ? `<p class="cue">${IC.eye}<span><b>Repère</b> ${esc(st.cue)}</span></p>` : ''}
-            ${st.timer ? `<button class="timer-btn" data-act="timer" data-id="${r.id}" data-i="${i}">${IC.clock}Minuteur ${time(st.timer)}</button>` : ''}</div></li>`; }).join('')}</ol>
-        </section>
-      </div>
-
-      <section class="videos" id="videos">
-        <h2>Vidéos</h2>
-        ${ownVideo(r)}
-        <h3>Des cuisiniers et des fromagers en vidéo</h3>
-        <ul class="yt-list">${r.videos.map(ytCard).join('')}</ul>
-      </section>
-
-      <section class="tips" id="astuces">
-        <aside class="slate"><h3>Le conseil du fromager</h3><p>${esc(r.tip)}</p></aside>
-        <div class="tip-cards">
-          <div class="tip-card warn">${IC.warn}<div><h3>Erreurs à éviter</h3><ul>${r.oops.map((o) => `<li>${esc(o)}</li>`).join('')}</ul></div></div>
-          <div class="tip-card">${IC.box}<div><h3>Conservation</h3><p>${esc(r.keep)}</p></div></div>
-          <div class="tip-card">${IC.board}<div><h3>Dressage</h3><p>${esc(r.serve)}</p></div></div>
-        </div>
-      </section>
-
-      <nav class="r-pager" aria-label="Autres bouchées">
-        <a href="#r-${prev.id}" style="${tint(cheeseById[prev.cheese])}"><span class="mini-pic">${dish(prev.illus, prev.title)}</span><span><small>Précédente</small>${esc(NICK[prev.id])}</span></a>
-        <a href="#r-${next.id}" class="nx" style="${tint(cheeseById[next.cheese])}"><span><small>Suivante</small>${esc(NICK[next.id])}</span><span class="mini-pic">${dish(next.illus, next.title)}</span></a>
-      </nav>
     </div>
+    <div class="actions">
+      <button class="btn" data-act="play" data-id="${r.id}">${IC.play}Pas à pas</button>
+      <button class="btn line" data-act="jump" data-to="videos">${IC.video}Vidéos</button>
+      <label class="switch"><input type="checkbox" data-act="sel" data-id="${r.id}" ${on ? 'checked' : ''}><span></span>Dans mes courses</label>
+    </div>
+    <nav class="anchors" aria-label="Sections"><button data-act="jump" data-to="ingredients">Ingrédients</button><button data-act="jump" data-to="progression">Progression</button><button data-act="jump" data-to="videos">Vidéos</button><button data-act="jump" data-to="notes">Notes</button></nav>
+
+    <section class="block box"><h3 class="h-small">La coupe du fromage</h3><p class="body">${esc(r.cut)}</p>${swap ? '<p class="body muted small">Avec la fourme d’Ambert à la place du Roquefort : mêmes quantités, mêmes gestes.</p>' : ''}</section>
+    <section class="block"><h3 class="h-small">À l’avance</h3><p class="body">${esc(r.ahead)}</p></section>
+
+    <div class="r-grid">
+      <section id="ingredients" class="block">
+        <div class="head-row"><h2>Ingrédients</h2>
+          <div class="stepper small" role="group" aria-label="Nombre d’invités"><button data-act="guests" data-d="-1" aria-label="Un invité de moins">${IC.minus}</button><span><b>${made(r)}</b> pièces</span><button data-act="guests" data-d="1" aria-label="Un invité de plus">${IC.plus}</button></div>
+        </div>
+        ${r.minBase && S.guests < r.base ? `<p class="small muted">${esc(r.minBase)}</p>` : ''}
+        <table class="table ing">
+          <tbody>${[...r.ingredients].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((ing) => { const q = qtyFor(ing, r); const P = ing.p ? prod(ing.p) : null; return `<tr class="${ing.main ? 'main' : ''}"><td class="mono qty">${fmtQty(ing, q)}</td><td>${esc(labelOf(ing, q))}${ing.note ? `<small>${esc(ing.note)}</small>` : ''}${P?.ref ? `<small class="ref">${esc(P.ref)}</small>` : ''}</td></tr>`; }).join('')}</tbody>
+        </table>
+        <p class="small muted">Environ ${eur.format(cost)} pour ${made(r)} pièces, hors placard.</p>
+        <h3 class="h-small">Matériel</h3>
+        <p class="body small">${r.tools.map(esc).join(' · ')}</p>
+      </section>
+      <section id="progression" class="block">
+        <h2>Progression</h2>
+        <ol class="steps">${r.steps.map((st, i) => { const d = doneSteps.includes(i); const used = stepIngredients(r, st); return `<li class="${d ? 'done' : ''}">
+          <button class="n" data-act="step" data-id="${r.id}" data-i="${i}" aria-pressed="${d}" aria-label="Étape ${i + 1} ${d ? 'faite' : 'à faire'}">${d ? IC.check : i + 1}</button>
+          <div>
+            <p class="step-k">${action(st.a, r.look, st.liquid)}<span>${ACTION_LABEL[st.a] || ''}</span></p>
+            <p>${esc(st.t)}</p>
+            ${used.length ? `<p class="uses">${used.map((ing) => { const q = qtyFor(ing, r); return `<span class="${ing.main ? 'main' : ''}">${fmtQty(ing, q)} ${esc(labelOf(ing, q))}</span>`; }).join('')}</p>` : ''}
+            ${st.cue ? `<p class="cue"><b>Contrôle</b> ${esc(st.cue)}</p>` : ''}
+            ${st.timer ? `<button class="timer" data-act="timer" data-id="${r.id}" data-i="${i}">${IC.clock}${time(st.timer)}</button>` : ''}
+          </div></li>`; }).join('')}</ol>
+      </section>
+    </div>
+
+    <section id="videos" class="block">
+      <h2>Vidéos</h2>
+      ${ownVideo(r)}
+      <ul class="yt-list">${r.videos.map(ytCard).join('')}</ul>
+    </section>
+
+    <section id="notes" class="block">
+      <h2>Notes du fromager</h2>
+      <dl class="notes">
+        <div><dt>Conseil</dt><dd>${esc(r.tip)}</dd></div>
+        <div><dt>Points critiques</dt><dd><ul>${r.oops.map((o) => `<li>${esc(o)}</li>`).join('')}</ul></dd></div>
+        <div><dt>Conservation</dt><dd>${esc(r.keep)}</dd></div>
+        <div><dt>Dressage</dt><dd>${esc(r.serve)}</dd></div>
+      </dl>
+    </section>
+
+    <nav class="pager" aria-label="Autres recettes">
+      <a href="#r-${prev.id}"><small>Précédente</small>${esc(NICK[prev.id])}</a>
+      <a class="nx" href="#r-${next.id}"><small>Suivante</small>${esc(NICK[next.id])}</a>
+    </nav>
   </article>`;
 }
 function ownVideo(r) {
   return `<figure class="own-vid"><video controls playsinline preload="none" poster="videos/${r.id}.jpg" src="videos/${r.id}.mp4" aria-label="Vidéo animée : ${esc(r.title)}"></video>
-    <figcaption><b>La recette en vidéo animée</b> · la coupe du fromage et les ${r.steps.length} étapes, avec les quantités pour 12 pièces. Sans le son.</figcaption></figure>`;
+    <figcaption>Vidéo animée : la coupe du fromage et les ${r.steps.length} étapes, quantités pour 12 pièces. Sans le son.</figcaption></figure>`;
 }
 function ytCard(v) {
   const href = `https://www.youtube.com/watch?v=${v.id}`;
-  const info = `<div class="yt-info"><b>${esc(v.title)}</b><small>${esc(v.author)}${v.near ? ` · ${esc(v.near)}` : ''}</small><a href="${href}" target="_blank" rel="noopener">${IC.ext}Ouvrir dans YouTube</a></div>`;
+  const info = `<div class="yt-info"><b>${esc(v.title)}</b><small>${esc(v.author)}${v.near ? ` · ${esc(v.near)}` : ''}</small><a href="${href}" target="_blank" rel="noopener">Ouvrir dans YouTube ${IC.ext}</a></div>`;
   if (EMBED) return `<li class="yt"><div class="yt-frame"><button class="yt-thumb" data-act="yt" data-id="${v.id}" data-title="${esc(v.title)}" aria-label="Lire la vidéo « ${esc(v.title)} »"><img src="https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" alt="" loading="lazy"><span class="yt-play">${IC.play}</span></button></div>${info}</li>`;
   return `<li class="yt"><a class="yt-frame yt-thumb nothumb" href="${href}" target="_blank" rel="noopener" aria-label="Voir « ${esc(v.title)} » sur YouTube"><span class="yt-play">${IC.play}</span></a>${info}</li>`;
 }
@@ -562,40 +520,35 @@ function ytCard(v) {
 function viewPanier() {
   const lines = computeCart();
   const t = cartTotals(lines);
-  const pct = t.count ? Math.round((t.done / t.count) * 100) : 0;
   const seg = (id, label) => `<button class="${S.cartView === id ? 'on' : ''}" data-act="cartview" data-v="${id}" aria-pressed="${S.cartView === id}">${label}</button>`;
-  const cheeseLines = TASTING.map((id) => { const keys = Object.keys(PRODUCTS).filter((k) => PRODUCTS[k].cheese === id && k !== 'fourme'); return { c: cheeseById[id], ls: lines.filter((l) => keys.includes(l.key)) }; });
-  return `<section class="wrap block">
-    <div class="page-head"><h1>Courses</h1><p>${S.sel.length} bouchées × ${S.guests} invités = <b>${pieces()} pièces</b>, dont <b>${cheesePerGuest() * S.guests >= 1000 ? `${nf.format((cheesePerGuest() * S.guests) / 1000)} kg` : `${cheesePerGuest() * S.guests} g`}</b> de fromage. Les quantités sont arrondies au conditionnement du magasin.</p></div>
-    <div class="cheese-sum">${cheeseLines.map(({ c, ls }) => `<a href="#f-${c.id}" style="${tint(c)}"><span class="cs-name">${esc(cheeseLabel(c).replace('Mimolette extra-vieille', 'Mimolette'))}</span><span class="cs-q">${ls.length ? ls.map((l) => esc(l.qty)).join(' + ') : '—'}</span></a>`).join('')}</div>
-    <div class="store">
-      <div class="store-id">${IC.pin}<div><b>${esc(STORE.name)}</b><span>${esc(STORE.address)}</span></div></div>
-      <div class="total"><span>Total estimé</span><b>${eur.format(t.total)}</b><small>soit ${eur.format(t.perHead)} par invité</small></div>
-    </div>
-    <div class="ring-row">
-      <svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" class="ring-bg"/><circle cx="22" cy="22" r="18" class="ring-fg${pct ? '' : ' zero'}" style="stroke-dasharray:${(pct * 1.131).toFixed(1)} 113.1"/></svg>
-      <p><b>${t.done ? `${t.done} sur ${t.count}` : t.count}</b> ${t.done ? 'articles dans le chariot' : 'articles à prendre'}<small>${t.done === t.count && t.count ? 'Tout est dans le chariot.' : 'Coche au fur et à mesure dans le magasin.'}</small></p>
-    </div>
-    <label class="switch inline"><input type="checkbox" data-act="nosheep" ${S.noSheep ? 'checked' : ''}><span></span>Sans brebis : Fourme d’Ambert à la place du Roquefort</label>
-    <div class="seg" role="group" aria-label="Présentation de la liste">${seg('rayon', 'Par rayon')}${seg('bouchee', 'Par fromage et bouchée')}</div>
-    <div class="cart-tools">
-      <button class="btn small" data-act="copy">${IC.copy}Copier la liste</button>
-      <button class="btn small ghost" data-act="uncheck" ${t.done ? '' : 'disabled'}>Tout décocher</button>
-      <a class="btn small ghost" href="#superu">${IC.plus}Ajouter un fromage</a>
+  const totalG = cheesePerGuest() * S.guests;
+  return `<div class="wrap page">
+    <header class="page-head"><h1>Courses</h1><p>${S.sel.length} bouchées × ${S.guests} invités = ${pieces()} pièces, dont ${totalG >= 1000 ? `${nf.format(totalG / 1000)} kg` : `${totalG} g`} de fromage. Quantités arrondies au conditionnement.</p></header>
+    <dl class="figures three">
+      <div><dt>Total estimé</dt><dd>${eur.format(t.total)}</dd></div>
+      <div><dt>Par invité</dt><dd>${eur.format(t.perHead)}</dd></div>
+      <div><dt>Dans le chariot</dt><dd>${t.done}/${t.count}</dd></div>
+    </dl>
+    <p class="store-line">${IC.pin}<span><b>${esc(STORE.name)}</b> · ${esc(STORE.address)}</span></p>
+    <label class="switch"><input type="checkbox" data-act="nosheep" ${S.noSheep ? 'checked' : ''}><span></span>Sans brebis : Fourme d’Ambert à la place du Roquefort</label>
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Présentation">${seg('rayon', 'Par rayon')}${seg('bouchee', 'Par recette')}</div>
+      <button class="btn line small" data-act="copy">${IC.copy}Copier</button>
+      <button class="btn line small" data-act="uncheck" ${t.done ? '' : 'disabled'}>Tout décocher</button>
     </div>
     <textarea id="copy-area" class="copy-area" readonly hidden aria-label="Liste de courses"></textarea>
     ${S.cartView === 'bouchee' ? cartByRecipe() : cartByAisle(lines)}
-  </section>`;
+  </div>`;
 }
 function cartByAisle(lines) {
   const tools = [...new Set(RECIPES.filter((r) => S.sel.includes(r.id)).flatMap((r) => r.tools))].sort((a, b) => a.localeCompare(b, 'fr'));
   const groups = AISLES.map((a) => ({ ...a, lines: lines.filter((l) => l.aisle === a.id).sort((x, y) => x.name.localeCompare(y.name, 'fr')) })).filter((g) => g.lines.length);
-  return `${groups.map((g) => `<section class="aisle rv${g.id === 'placard' ? ' pantry' : ''}${g.id === 'coupe' || g.id === 'ls' ? ' star' : ''}">
-      <h2>${esc(g.name)}<span>${g.lines.filter((l) => S.got[l.key]).length}/${g.lines.length}</span></h2>
-      ${g.hint ? `<p class="hint">${esc(g.hint)}</p>` : ''}
+  return `${groups.map((g) => `<section class="aisle">
+      <h2>${esc(g.name)}<span class="mono">${g.lines.filter((l) => S.got[l.key]).length}/${g.lines.length}</span></h2>
+      ${g.hint ? `<p class="small muted">${esc(g.hint)}</p>` : ''}
       <ul class="lines">${g.lines.map(cartLine).join('')}</ul>
     </section>`).join('')}
-    <section class="aisle pantry rv"><h2>Matériel à sortir</h2><p class="hint">Rien à acheter, mais à avoir sous la main.</p><ul class="tools cols">${tools.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>`;
+    <section class="aisle"><h2>Matériel à sortir</h2><p class="body small">${tools.map(esc).join(' · ')}</p></section>`;
 }
 function cartLine(l) {
   const got = !!S.got[l.key];
@@ -603,35 +556,29 @@ function cartLine(l) {
   const P = l.P;
   const c = P?.cheese ? cheeseById[P.cheese] : null;
   const link = l.extra ? l.url || `https://www.coursesu.com/recherche?q=${encodeURIComponent(l.name)}` : P && !P.pantry ? productLink(P) : '';
-  return `<li class="line${got ? ' got' : ''}${c ? ' is-cheese' : ''}" ${c ? `style="${tint(c)}"` : ''}>
+  return `<li class="line${got ? ' got' : ''}">
     <label><input type="checkbox" data-act="got" data-k="${esc(l.key)}" ${got ? 'checked' : ''}><span class="box">${IC.check}</span>
-      <span class="l-main"><b>${esc(l.name)}</b>${l.qty ? `<span class="l-qty">${esc(l.qty)}</span>` : ''}
-      ${P?.ref ? `<small class="ref">${esc(P.ref)}</small>` : ''}
+      <span class="l-main"><b>${c ? dot(c) : ''}${esc(l.name)}</b>${l.qty ? `<span class="mono l-qty">${esc(l.qty)}</span>` : ''}
+      ${P?.ref ? `<small>${esc(P.ref)}</small>` : ''}
       ${l.need || uses ? `<small>${[l.need, uses].filter(Boolean).map(esc).join(' · ')}</small>` : ''}
       ${P?.alt ? `<small class="alt">${esc(P.alt)}</small>` : ''}</span></label>
     <span class="l-side">
-      ${l.extra ? `<span class="l-price">${esc(l.priceText)}</span><button class="icon-btn small" data-act="extra" data-n="${esc(l.name)}" data-d="-1" aria-label="Retirer ${esc(l.name)}">${IC.minus}</button>` : l.price ? `<span class="l-price">${eur.format(l.price)}</span>` : ''}
-      ${link ? `<a class="icon-btn small" href="${link}" target="_blank" rel="noopener" aria-label="${P?.url ? 'Voir la fiche' : 'Chercher'} ${esc(l.name)} sur Courses U">${IC.ext}</a>` : ''}
+      ${l.extra ? `<span class="mono">${esc(l.priceText)}</span><button class="icon-btn" data-act="extra" data-n="${esc(l.name)}" data-d="-1" aria-label="Retirer ${esc(l.name)}">${IC.minus}</button>` : l.price ? `<span class="mono">${eur.format(l.price)}</span>` : ''}
+      ${link ? `<a class="icon-btn" href="${link}" target="_blank" rel="noopener" aria-label="${P?.url ? 'Voir la fiche' : 'Chercher'} ${esc(l.name)} sur Courses U">${IC.ext}</a>` : ''}
     </span>
   </li>`;
 }
 function cartByRecipe() {
   const groups = TASTING.map((id) => ({ c: cheeseById[id], rs: recipesOf(id).filter((r) => S.sel.includes(r.id)) })).filter((g) => g.rs.length);
-  if (!groups.length) return '<p class="empty">Aucune bouchée dans tes courses. Active-les dans l’onglet Fromages.</p>';
-  return `<p class="hint-top">Fromage par fromage, ce qu’il faut pour chaque bouchée, pour ${S.guests} invités. Cocher un produit ici le coche partout.</p>
-  ${groups.map(({ c, rs }) => `<section class="byc rv" style="${tint(c)}"><h2>${esc(cheeseLabel(c))}</h2><div class="byrec">${rs.map((r) => {
+  if (!groups.length) return '<p class="muted">Aucune recette dans les courses. Les activer dans l’onglet Recettes.</p>';
+  return groups.map(({ c, rs }) => `<section class="aisle"><h2>${dot(c)}${esc(cheeseLabel(c))}</h2>${rs.map((r) => {
     const ings = [...r.ingredients.filter((i) => i.p)].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
-    const buy = ings.filter((i) => !PRODUCTS[i.p].pantry);
-    const got = buy.filter((i) => S.got[i.p]).length;
-    const cost = recipeCost(r);
-    return `<article class="br${got === buy.length && buy.length ? ' full' : ''}">
-      <header><a class="br-pic" href="#r-${r.id}">${dish(r.illus, r.title)}</a><div><h3>${esc(NICK[r.id])}</h3><p>${made(r)} pièces · ${r.cheeseG} g de fromage chacune · ≈ ${eur.format(cost)}</p></div><span class="br-count">${got}/${buy.length}</span></header>
-      <ul>${ings.map((ing) => {
+    return `<h3 class="sub"><a href="#r-${r.id}">${esc(NICK[r.id])}</a><span class="mono">${made(r)} pièces · ${eur.format(recipeCost(r))}</span></h3>
+      <ul class="lines">${ings.map((ing) => {
         const P = prod(ing.p), q = qtyFor(ing, r), on = !!S.got[ing.p];
-        return `<li class="${on ? 'got' : ''}${P.pantry ? ' pan' : ''}${ing.main ? ' main' : ''}"><label><input type="checkbox" data-act="got" data-k="${ing.p}" ${on ? 'checked' : ''}><span class="box">${IC.check}</span><span><b>${fmtQty(ing, q)}</b> ${esc(labelOf(ing, q))}${P.pantry ? ' <em>placard</em>' : ''}<small>${esc(P.ref || P.name)}</small></span></label>${P.pantry ? '' : `<a class="icon-btn small" href="${productLink(P)}" target="_blank" rel="noopener" aria-label="${esc(P.name)} sur Courses U">${IC.ext}</a>`}</li>`;
-      }).join('')}</ul>
-    </article>`;
-  }).join('')}</div></section>`).join('')}`;
+        return `<li class="line${on ? ' got' : ''}"><label><input type="checkbox" data-act="got" data-k="${ing.p}" ${on ? 'checked' : ''}><span class="box">${IC.check}</span><span class="l-main"><b>${esc(labelOf(ing, q))}</b><span class="mono l-qty">${fmtQty(ing, q)}</span><small>${esc(P.pantry ? 'Placard' : P.ref || P.name)}</small></span></label>${P.pantry ? '' : `<span class="l-side"><a class="icon-btn" href="${productLink(P)}" target="_blank" rel="noopener" aria-label="${esc(P.name)} sur Courses U">${IC.ext}</a></span>`}</li>`;
+      }).join('')}</ul>`;
+  }).join('')}</section>`).join('');
 }
 function listText() {
   const lines = computeCart();
@@ -664,37 +611,31 @@ function viewSuperU() {
   const fam = S.fam;
   const match = (c) => (fam === 'all' || (fam === 'mine' ? c.tag === 'choix' || c.tag === 'alt' : fam === 'local' ? c.tag === 'local' : fam === 'vache' ? c.m === 'vache' : c.f === fam)) && (!q || `${c.n} ${c.b} ${c.f} ${c.m}`.toLowerCase().includes(q));
   const list = CATALOG.filter(match);
-  const chip = (id, label) => `<button class="fchip${fam === id ? ' on' : ''}" data-act="fam" data-v="${esc(id)}" aria-pressed="${fam === id}">${esc(label)}</button>`;
-  return `<section class="wrap block">
-    <div class="page-head"><h1>Super U</h1><p>Les fromages de la gamme Super U, pour trouver les tiens ou compléter le plateau.</p></div>
-    <div class="store big">
-      <div class="store-id">${IC.pin}<div><b>${esc(STORE.name)}</b><span>${esc(STORE.address)}</span><span class="tel">Tél. <span class="sel">${esc(STORE.phone)}</span> <button class="link" data-act="copytel">Copier</button></span></div></div>
-      <p class="muted">Les horaires changent souvent les 24 et 31 décembre : vérifie-les sur la page du magasin avant d’y aller. Pour le comté à la coupe, passe le 22 ou le 23.</p>
-      <div class="cart-tools">
-        <a class="btn small" href="${STORE.page}" target="_blank" rel="noopener">${IC.clock}Horaires et infos du magasin</a>
-        <a class="btn small ghost" href="${STORE.coursesU}" target="_blank" rel="noopener">${IC.ext}Rayon fromages sur Courses U</a>
-      </div>
-    </div>
-    <label class="search"><span class="sr">Chercher un fromage</span><input id="cat-q" type="search" placeholder="Chercher : comté, mimolette, Société…" value="${esc(S.q)}" autocomplete="off"></label>
-    <div class="filters" role="group" aria-label="Familles">${chip('all', 'Tous')}${chip('mine', 'Mes 5 et remplaçants')}${chip('vache', 'Lait de vache seulement')}${chip('local', 'Du coin')}${FAMILIES.map((f) => chip(f, f)).join('')}</div>
-    <p class="count">${list.length} fromage${list.length > 1 ? 's' : ''}</p>
-    <ul class="catalog">${list.map(catalogRow).join('') || '<li class="empty">Aucun fromage ne correspond. Essaie un autre mot.</li>'}</ul>
-    <p class="muted small">Gamme habituelle d’un Super U (libre-service et rayon coupe). Les fiches marquées « Fiche Courses U » renvoient au produit exact ; les autres lancent une recherche. La présence de chaque fromage dépend du magasin et de la saison ; les prix sont indicatifs.</p>
-  </section>`;
+  const chip = (id, label) => `<button class="chip${fam === id ? ' on' : ''}" data-act="fam" data-v="${esc(id)}" aria-pressed="${fam === id}">${esc(label)}</button>`;
+  return `<div class="wrap page">
+    <header class="page-head"><h1>Super U</h1><p>${esc(STORE.name)}, ${esc(STORE.address)}.</p></header>
+    <dl class="spec">
+      <div><dt>Téléphone</dt><dd><span class="sel mono">${esc(STORE.phone)}</span> <button class="link" data-act="copytel">Copier</button></dd></div>
+      <div><dt>Horaires</dt><dd><a class="link" href="${STORE.page}" target="_blank" rel="noopener">Page du magasin</a></dd></div>
+      <div class="wide"><dt>À savoir</dt><dd>Les horaires changent souvent les 24 et 31 décembre. Comté à la coupe : le 22 ou le 23.</dd></div>
+    </dl>
+    <label class="search"><span class="sr">Chercher un fromage</span><input id="cat-q" type="search" placeholder="Chercher un fromage" value="${esc(S.q)}" autocomplete="off"></label>
+    <div class="chips" role="group" aria-label="Familles">${chip('all', 'Tous')}${chip('mine', 'Mes 5 et remplaçants')}${chip('vache', 'Lait de vache')}${chip('local', 'Du coin')}${FAMILIES.map((f) => chip(f, f)).join('')}</div>
+    <p class="small muted">${list.length} fromage${list.length > 1 ? 's' : ''} · gamme habituelle d’un Super U, prix indicatifs. <a class="link" href="${STORE.coursesU}" target="_blank" rel="noopener">Rayon sur Courses U</a></p>
+    <ul class="lines catalog">${list.map(catalogRow).join('') || '<li class="muted">Aucun fromage ne correspond.</li>'}</ul>
+  </div>`;
 }
 function catalogRow(c) {
   const n = S.extras[c.n] || 0;
   const ch = c.for ? cheeseById[c.for] : null;
-  const tag = c.tag === 'choix' ? `<span class="pill choix" style="${tint(ch)}">Ton choix · ${esc(ch.name)}</span>` : c.tag === 'alt' ? `<span class="pill alt">Remplaçant : ${esc(ch.name)}</span>` : c.tag === 'local' ? '<span class="pill local">Du coin</span>' : '';
+  const tag = c.tag === 'choix' ? `<span class="tag strong">${dot(ch)}Choisi</span>` : c.tag === 'alt' ? `<span class="tag">Remplaçant ${esc(short(ch))}</span>` : c.tag === 'local' ? '<span class="tag">Du coin</span>' : '';
   const link = c.url || `https://www.coursesu.com/recherche?q=${encodeURIComponent(c.n)}`;
-  const milkWarn = c.m.includes('chèvre') ? '<span class="pill warnp">Lait de chèvre</span>' : '';
-  return `<li class="cat">
-    <div class="cat-main"><b>${esc(c.n)}</b>${c.aop ? '<span class="aop">AOP</span>' : ''}${tag}${milkWarn}${c.url ? '<span class="pill ref">Fiche Courses U</span>' : ''}
-      <small>${esc(c.b)}</small>
-      <span class="cat-meta"><span>${esc(c.f)}</span><span>lait de ${esc(c.m)}</span><span>${esc(c.s)}</span></span></div>
-    <div class="cat-side"><span class="l-price">${esc(c.p)}</span>
-      <div class="cat-btns"><a class="icon-btn small" href="${link}" target="_blank" rel="noopener" aria-label="${esc(c.n)} sur Courses U">${IC.ext}</a>
-      ${n ? `<span class="stepper tiny"><button data-act="extra" data-n="${esc(c.n)}" data-d="-1" aria-label="Retirer">${IC.minus}</button><b>${n}</b><button data-act="extra" data-n="${esc(c.n)}" data-d="1" aria-label="Ajouter">${IC.plus}</button></span>` : `<button class="btn small" data-act="extra" data-n="${esc(c.n)}" data-d="1">${IC.plus}Courses</button>`}</div></div>
+  return `<li class="line cat">
+    <span class="l-main"><b>${esc(c.n)}</b><span class="tags">${c.aop ? '<span class="tag">AOP</span>' : ''}${tag}${c.m.includes('chèvre') ? '<span class="tag">Lait de chèvre</span>' : ''}${c.url ? '<span class="tag">Fiche Courses U</span>' : ''}</span>
+      <small>${esc(c.b)} · ${esc(c.f)} · lait de ${esc(c.m)} · ${esc(c.s)}</small></span>
+    <span class="l-side"><span class="mono">${esc(c.p)}</span>
+      <a class="icon-btn" href="${link}" target="_blank" rel="noopener" aria-label="${esc(c.n)} sur Courses U">${IC.ext}</a>
+      ${n ? `<span class="stepper small"><button data-act="extra" data-n="${esc(c.n)}" data-d="-1" aria-label="Retirer">${IC.minus}</button><b class="mono">${n}</b><button data-act="extra" data-n="${esc(c.n)}" data-d="1" aria-label="Ajouter">${IC.plus}</button></span>` : `<button class="icon-btn" data-act="extra" data-n="${esc(c.n)}" data-d="1" aria-label="Ajouter ${esc(c.n)} aux courses">${IC.plus}</button>`}</span>
   </li>`;
 }
 
@@ -767,12 +708,12 @@ function drawPlayer(dir = 0) {
       <button class="icon-btn" data-act="pvoice" aria-pressed="${P.voice}" aria-label="${P.voice ? 'Couper la voix' : 'Lire les étapes à voix haute'}">${P.voice ? IC.voice : IC.mute}</button>
     </div>
     <div class="pl-bars">${r.steps.map((_, k) => `<span class="${k < P.i ? 'full' : ''}"><i style="width:${k < P.i ? 100 : 0}%"></i></span>`).join('')}</div>
-    <div class="pl-stage${dir > 0 ? ' from-r' : dir < 0 ? ' from-l' : ''}" data-act="ptoggle">${action(st.a, r.look, st.liquid)}<span class="pl-act">${ACTION_LABEL[st.a] || ''}</span><span class="pl-big">${P.i + 1}</span></div>
+    <div class="pl-stage${dir > 0 ? ' from-r' : dir < 0 ? ' from-l' : ''}" data-act="ptoggle">${action(st.a, r.look, st.liquid)}<span class="pl-act">${ACTION_LABEL[st.a] || ''}</span></div>
     <div class="pl-text">
       <span class="pl-num">Étape ${P.i + 1} sur ${r.steps.length}</span>
       <p>${esc(st.t)}</p>
       ${used.length ? `<p class="uses">${used.map((ing) => { const q = qtyFor(ing, r); return `<span>${fmtQty(ing, q)} ${esc(labelOf(ing, q))}</span>`; }).join('')}</p>` : ''}
-      ${st.cue ? `<p class="cue">${IC.eye}<span><b>Repère</b> ${esc(st.cue)}</span></p>` : ''}
+      ${st.cue ? `<p class="cue"><b>Contrôle</b> ${esc(st.cue)}</p>` : ''}
       ${st.timer ? `<button class="timer-btn big" data-act="timer" data-id="${r.id}" data-i="${P.i}">${IC.clock}Lancer le minuteur de ${time(st.timer)}</button>` : ''}
       ${last ? `<p class="pl-end">Le conseil du fromager : ${esc(r.tip)}</p>` : ''}
     </div>
@@ -844,22 +785,7 @@ function toast(msg) {
   clearTimeout(toastT);
   toastT = setTimeout(() => { el.hidden = true; }, 2600);
 }
-function celebrate(msg) {
-  if (reduced) return toast(msg);
-  const box = document.createElement('div');
-  box.className = 'party';
-  box.setAttribute('role', 'status');
-  let s = '';
-  const colors = ['#E8445E', '#F2D98F', '#FFFFFF', '#74C29A', '#E9C36A'];
-  for (let i = 0; i < 48; i++) {
-    const x = (i * 37) % 100, d = 1.6 + ((i * 7) % 10) / 10, dl = ((i * 13) % 10) / 20, c = colors[i % colors.length], r = (i * 47) % 360;
-    s += `<i style="left:${x}%;background:${c};animation-duration:${d}s;animation-delay:${dl}s;--r:${r}deg"></i>`;
-  }
-  box.innerHTML = `${s}<p>${esc(msg)}</p>`;
-  document.body.appendChild(box);
-  try { navigator.vibrate?.([30, 40, 30]); } catch { /* rien */ }
-  setTimeout(() => box.remove(), 3200);
-}
+function celebrate(msg) { toast(msg); }
 // Aide à l'installation sur l'écran d'accueil de l'iPhone (Safari seulement).
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -868,19 +794,6 @@ function renderInstall() {
   const show = EMBED && isIOS && !standalone && !S.hideInstall && route().tab === 'plateau' && !route().recipe;
   el.hidden = !show;
   if (show) el.innerHTML = `<div class="inst-ic"><img src="icon-192.png" alt="" width="40" height="40"></div><p><b>Installe Plateau Givré</b><span>Touche ${IC.share} Partager dans Safari, puis « Sur l’écran d’accueil ». Ça marche aussi hors connexion.</span></p><button class="icon-btn small" data-act="hideinstall" aria-label="Masquer">${IC.close}</button>`;
-}
-function splash() {
-  let seen = false;
-  try { seen = sessionStorage.getItem('pg-splash') === '1'; sessionStorage.setItem('pg-splash', '1'); } catch { /* rien */ }
-  if (seen || reduced) return;
-  const el = document.createElement('div');
-  el.className = 'splash';
-  el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = `${snowLayer(30)}<div class="splash-in"><img src="icon.svg" alt="" width="92" height="92"><h1><span>Plateau</span> <span>Givré</span></h1><p>Le plateau de fromages en 15 bouchées</p></div>`;
-  document.body.appendChild(el);
-  setTimeout(() => el.classList.add('out'), 1500);
-  setTimeout(() => el.remove(), 2200);
-  el.addEventListener('click', () => el.classList.add('out'));
 }
 
 // ───── Événements ─────
@@ -897,6 +810,8 @@ document.addEventListener('click', (e) => {
   if (!el || el.tagName === 'INPUT') return;
   const a = el.dataset.act;
   if (a === 'guests') setGuests(+el.dataset.d);
+  else if (a === 'ctab') { S.ctab = el.dataset.v; save(); rerender(); }
+  else if (a === 'rfilter') { S.rfilter = el.dataset.v; save(); rerender(); }
   else if (a === 'fam') { S.fam = el.dataset.v; save(); rerender(); }
   else if (a === 'cartview') { S.cartView = el.dataset.v; save(); rerender(); }
   else if (a === 'step') {
@@ -978,7 +893,6 @@ document.addEventListener('keydown', (e) => {
 });
 window.addEventListener('hashchange', () => { if (!player.hidden) closePlayer(); render(); });
 
-splash();
 render();
 
 // Hors ligne quand l'appli est installée (sans effet dans un aperçu qui n'autorise pas les service workers).
