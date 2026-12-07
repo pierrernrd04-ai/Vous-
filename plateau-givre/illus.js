@@ -45,6 +45,7 @@ function defs(u) {
     ${lin('beet', [[0, '#A2194A'], [1, '#5A0A25']])}
     ${lin('endive', [[0, '#CFE07A'], [0.45, '#EEF3C2'], [1, '#FAFAEE']])}
     ${lin('toast', [[0, '#EDBE74'], [1, '#B47533']])}
+    ${rad('date', [[0, '#94532E'], [1, '#3A170B']])}
     <filter id="${u}-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
   </defs>`;
 }
@@ -411,6 +412,266 @@ const DISHES = {
     }
     return s + steam(200, 76) + steam(110, 176, 2) + steam(294, 172, 2);
   },
+
+  // ═════ Variantes ═════
+
+  // Brie truffé : mini croque-monsieur, un coupé de profil
+  croque(u) {
+    const rnd = prng(214);
+    let s = woodBoard(u);
+    const sq = (x, y, a) => {
+      let t = `<g transform="rotate(${a} ${x} ${y})">${shadow(u, x + 4, y + 8, 34, 32, 0.45)}`;
+      t += `<path d="M${x - 30} ${y + 24}q6 14 16 6q8 10 18 2q6 8 12 -4L${x + 30} ${y + 24}Z" fill="#F6EED6"/>`;
+      t += `<path d="M${x + 24} ${y - 30}q14 8 8 18q10 6 2 16L${x + 30} ${y + 4}Z" fill="#F6EED6"/>`;
+      t += `<rect x="${x - 31}" y="${y - 31}" width="62" height="62" rx="7" fill="${G(u, 'toast')}" stroke="#94591F" stroke-width="2"/>`;
+      t += `<rect x="${x - 24}" y="${y - 24}" width="48" height="48" rx="5" fill="#F2C87E" opacity=".55"/>`;
+      t += dots(rnd, x, y, 22, 12, ['#B47533', '#FCE1A8'], 1.2);
+      t += `<ellipse cx="${x - 8}" cy="${y - 10}" rx="12" ry="5" fill="#FFFFFF" opacity=".25"/>`;
+      return t + '</g>';
+    };
+    s += sq(104, 104, -8) + sq(206, 92, 6) + sq(108, 206, 5) + sq(304, 110, -4);
+    const x = 262, y = 214;
+    s += `<g transform="rotate(-4 ${x} ${y})">${shadow(u, x + 4, y + 26, 64, 10, 0.5)}`;
+    s += `<rect x="${x - 56}" y="${y + 8}" width="112" height="14" rx="4" fill="${G(u, 'toast')}" stroke="#94591F" stroke-width="1.6"/>`;
+    s += `<rect x="${x - 60}" y="${y - 6}" width="120" height="15" rx="6" fill="#F6EED6"/><path d="M${x - 58} ${y + 1}H${x + 58}" stroke="#211A17" stroke-width="3"/>`;
+    s += `<path d="M${x + 50} ${y + 6}q8 0 8 11q0 8 -5 7q-4 -2 -3 -9Z" fill="#F6EED6"/><path d="M${x - 50} ${y + 6}q-6 2 -5 10q2 5 5 1Z" fill="#F6EED6"/>`;
+    s += `<rect x="${x - 56}" y="${y - 22}" width="112" height="16" rx="5" fill="${G(u, 'toast')}" stroke="#94591F" stroke-width="1.6"/>`;
+    s += dots(rnd, x, y - 14, 44, 10, ['#B47533', '#FCE1A8'], 1.1) + '</g>';
+    return s + steam(206, 64, 2) + steam(262, 186, 2);
+  },
+
+  // Brie truffé : papillotes feuilletées, une ouverte
+  papillotes(u) {
+    let s = woodBoard(u);
+    const candy = (x, y, a, open = false) => {
+      let t = `<g transform="rotate(${a} ${x} ${y})">${shadow(u, x + 3, y + 10, 62, 14, 0.45)}`;
+      for (const sg of [-1, 1]) {
+        const bx = x + sg * 26;
+        t += `<path d="M${bx} ${y - 10}L${bx + sg * 26} ${y - 22}L${bx + sg * 30} ${y - 8}L${bx + sg * 32} ${y + 6}L${bx + sg * 26} ${y + 22}L${bx} ${y + 10}Z" fill="#EBC077" stroke="#A3662A" stroke-width="1.3" stroke-linejoin="round"/>`;
+        t += `<path d="M${bx + sg * 8} ${y - 8}l${sg * 18} -10M${bx + sg * 9} ${y}l${sg * 22} -1M${bx + sg * 8} ${y + 8}l${sg * 18} 10" stroke="#B9782C" stroke-width="1" opacity=".7"/>`;
+      }
+      t += `<rect x="${x - 30}" y="${y - 14}" width="60" height="28" rx="13" fill="${G(u, 'gold')}" stroke="#A3662A" stroke-width="1.4"/>`;
+      t += `<path d="M${x - 22} ${y - 6}q22 -6 44 0M${x - 24} ${y + 3}q24 -5 48 0" stroke="#FCE3A6" stroke-opacity=".6" stroke-width="1.3" fill="none"/>`;
+      if (open) t += `<ellipse cx="${x}" cy="${y + 1}" rx="19" ry="8" fill="#F6EED6"/><path d="M${x - 17} ${y + 1}H${x + 17}" stroke="#211A17" stroke-width="2.5"/><path d="M${x + 10} ${y + 8}q5 8 -1 13" stroke="#F6EED6" stroke-width="5" stroke-linecap="round" fill="none"/>`;
+      t += `<ellipse cx="${x - 10}" cy="${y - 7}" rx="10" ry="3" fill="#FFFFFF" opacity=".3"/>`;
+      return t + '</g>';
+    };
+    s += candy(114, 94, -12) + candy(288, 92, 10) + candy(198, 154, -3, true) + candy(110, 218, 8) + candy(292, 214, -8);
+    return s + steam(198, 130, 2) + steam(114, 72, 1) + steam(288, 70, 1);
+  },
+
+  // Brie truffé : fausses truffes dans leurs caissettes, une coupée
+  truffes(u) {
+    const rnd = prng(216);
+    let s = slateBoard(u);
+    const tr = (x, y, cut = false) => {
+      let t = shadow(u, x + 3, y + 8, 30, 26, 0.5);
+      t += `<path d="${ring(x, y, 31, 27, 22)}" fill="#F3EEE4" stroke="#CFC6B6" stroke-width="1" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="25" fill="#E2D9C8"/>`;
+      t += `<path d="${blob(rnd, x, y, 20, 12, 0.22)}" fill="${G(u, 'cocoa')}"/>`;
+      if (cut) t += `<circle cx="${x}" cy="${y}" r="15" fill="#F6EED6"/>` + dots(rnd, x, y, 12, 14, ['#231C19'], 0.9) + dots(rnd, x, y, 17, 6, ['#B4823F'], 1.2);
+      else t += dots(rnd, x, y, 18, 18, ['#9A6A4E', '#4A2E22', '#B98A66'], 1.3) + `<ellipse cx="${x - 7}" cy="${y - 8}" rx="7" ry="3.5" fill="#FFFFFF" opacity=".15"/>`;
+      return t;
+    };
+    for (const [x, y, c] of [[104, 100], [200, 94], [296, 100], [104, 200], [200, 206, true], [296, 200]]) s += tr(x, y, c);
+    s += dots(rnd, 200, 152, 120, 26, ['#5A3A2A'], 0.8);
+    return s + sparkles([[152, 150], [248, 150], [354, 60]]);
+  },
+
+  // Comté : gougères sur un torchon, une ouverte
+  gougeres(u) {
+    const rnd = prng(217);
+    let s = woodBoard(u);
+    s += `<path d="M70 60L330 52L340 250L64 258Z" fill="#F4EFE4" opacity=".95"/><path d="M72 80L332 72M73 236L338 228" stroke="#B9452A" stroke-width="4" opacity=".55"/>`;
+    const chou = (x, y, r, open = false) => {
+      let t = shadow(u, x + 3, y + 8, r + 2, r * 0.75, 0.45);
+      t += `<path d="${blob(rnd, x, y, r, 14, 0.14)}" fill="${G(u, 'gold')}" stroke="#A3662A" stroke-width="1.2"/>`;
+      if (open) t += `<ellipse cx="${x}" cy="${y - 2}" rx="${r1(r * 0.62)}" ry="${r1(r * 0.48)}" fill="#F7E2A6"/><path d="${blob(rnd, x, y, r * 0.4, 10, 0.3)}" fill="${G(u, 'melt')}"/>`;
+      else {
+        t += `<path d="M${r1(x - r * 0.5)} ${r1(y - r * 0.3)}q${r1(r * 0.3)} ${r1(r * 0.25)} ${r1(r * 0.6)} -${r1(r * 0.1)}M${r1(x - r * 0.1)} ${r1(y + r * 0.2)}q${r1(r * 0.3)} -${r1(r * 0.3)} ${r1(r * 0.55)} 0" stroke="#8C4F1C" stroke-width="1.4" fill="none" opacity=".6"/>`;
+        t += dots(rnd, x, y - r * 0.2, r * 0.55, 6, ['#F8E7A8', '#C67A2A'], 1.8);
+        t += `<ellipse cx="${r1(x - r * 0.35)}" cy="${r1(y - r * 0.4)}" rx="${r1(r * 0.32)}" ry="${r1(r * 0.16)}" fill="#FFFFFF" opacity=".3"/>`;
+      }
+      return t;
+    };
+    for (const [x, y, r, o] of [[120, 106, 28], [196, 96, 30], [276, 108, 28], [150, 172, 30], [236, 178, 30, true], [112, 222, 26], [300, 216, 27]]) s += chou(x, y, r, o);
+    return s + steam(196, 70) + steam(236, 152, 2);
+  },
+
+  // Comté : étoiles sablées et copeaux de comté
+  etoiles(u) {
+    const rnd = prng(218);
+    let s = slateBoard(u);
+    const st = (x, y, rot, k) => {
+      let t = `<path d="${starPath(x + 3, y + 7, 38 * k, 19 * k, rot)}" fill="#000" opacity=".45" filter="url(#${u}-blur)"/>`;
+      t += `<path d="${starPath(x, y, 38 * k, 19 * k, rot)}" fill="${G(u, 'crust')}" stroke="#B5843A" stroke-width="1.6" stroke-linejoin="round"/>`;
+      t += `<path d="${starPath(x, y, 30 * k, 15 * k, rot)}" fill="#F2D597" opacity=".6"/>` + dots(rnd, x, y, 16 * k, 8, ['#C98F22', '#FFF2C2'], 1.2);
+      t += `<path d="M${r1(x - 14 * k)} ${y + 2}C${r1(x - 10 * k)} ${r1(y - 14 * k)} ${r1(x + 12 * k)} ${r1(y - 12 * k)} ${r1(x + 14 * k)} ${y}C${r1(x + 6 * k)} ${r1(y - 4 * k)} ${r1(x - 6 * k)} ${r1(y - 4 * k)} ${r1(x - 14 * k)} ${y + 2}Z" fill="#F7E6A6" stroke="#D9B85E" stroke-width="1"/>`;
+      return t + `<path d="M${r1(x - 8 * k)} ${r1(y - 4 * k)}q8 -6 16 -2" stroke="#FFFFFF" stroke-width="1.6" opacity=".7" fill="none"/>`;
+    };
+    for (const [x, y, r, k] of [[104, 96, -6, 1], [204, 90, 12, 0.92], [300, 104, 4, 1], [110, 206, 18, 0.95], [208, 206, -10, 1.05], [302, 208, 8, 0.9]]) s += st(x, y, r, k);
+    return s + sparkles([[156, 150], [256, 152], [54, 152], [354, 58]]);
+  },
+
+  // Comté : coupelles de comté en dentelle, crème de comté et poire
+  coupelles(u) {
+    const rnd = prng(219);
+    let s = woodBoard(u);
+    const cup = (x, y) => {
+      let t = shadow(u, x + 3, y + 8, 38, 34, 0.45);
+      t += `<path d="${blob(rnd, x, y, 38, 18, 0.2)}" fill="#E5A946" stroke="#B5762A" stroke-width="1.2"/><path d="${blob(rnd, x, y, 31, 16, 0.15)}" fill="#F0C46A"/>`;
+      for (let k = 0; k < 14; k++) { const a = rnd() * Math.PI * 2, d = 24 + rnd() * 10; t += `<circle cx="${r1(x + Math.cos(a) * d)}" cy="${r1(y + Math.sin(a) * d)}" r="${r1(1.2 + rnd() * 1.6)}" fill="#9A5A1C" opacity=".55"/>`; }
+      t += `<circle cx="${x}" cy="${y}" r="20" fill="#FFF6DA" stroke="#E9D59E" stroke-width="1"/>`;
+      for (let k = 0; k < 6; k++) t += `<ellipse cx="${x + 11}" cy="${y}" rx="8" ry="5" transform="rotate(${k * 60 + 15} ${x} ${y})" fill="#FBF0CC" stroke="#E9D59E" stroke-width=".8"/>`;
+      t += `<circle cx="${x}" cy="${y}" r="7" fill="#FFF9E8"/>`;
+      for (const [dx, dy] of [[-6, -4], [5, -7], [2, 5]]) t += `<rect x="${x + dx - 3}" y="${y + dy - 3}" width="6.5" height="6.5" rx="1.2" fill="#EFE2A8" stroke="#C9B86A" stroke-width=".8" transform="rotate(${r1(rnd() * 40)} ${x + dx} ${y + dy})"/>`;
+      return t;
+    };
+    for (const [x, y] of [[104, 104], [200, 98], [296, 104], [104, 206], [200, 212], [296, 206]]) s += cup(x, y);
+    return s + sparkles([[152, 156], [248, 156], [352, 58]]);
+  },
+
+  // Mont d'Or : carrés de pain d'épices, poire et Mont d'Or fondu
+  painepices(u) {
+    const rnd = prng(220);
+    let s = woodBoard(u);
+    for (const [x, y, a] of [[108, 104, -6], [204, 98, 5], [298, 106, -3], [110, 204, 4], [206, 210, -5], [300, 204, 6]]) {
+      s += `<g transform="rotate(${a} ${x} ${y})"><rect x="${x - 28}" y="${y - 24}" width="60" height="58" rx="5" fill="#000" opacity=".4" filter="url(#${u}-blur)"/>`;
+      s += `<rect x="${x - 31}" y="${y - 30}" width="62" height="60" rx="5" fill="${G(u, 'gingerbread')}" stroke="#5E3010" stroke-width="2"/>` + dots(rnd, x, y, 26, 12, ['#8A4E1C', '#D08A48'], 1.2);
+      s += `<path d="M${x - 24} ${y + 10}Q${x} ${y - 30} ${x + 24} ${y + 10}Q${x} ${y - 14} ${x - 24} ${y + 10}Z" fill="#E7C27A" stroke="#C38E3A" stroke-width="1"/>`;
+      s += `<path d="${blob(rnd, x, y + 2, 21, 12, 0.3)}" fill="${G(u, 'melt')}"/>` + dots(rnd, x + 2, y, 12, 4, ['#E1A24A'], 2.2);
+      s += `<ellipse cx="${x - 6}" cy="${y - 5}" rx="8" ry="3.4" fill="#FFFFFF" opacity=".6"/></g>`;
+    }
+    return s + steam(204, 72) + steam(110, 178, 2) + steam(300, 178, 2);
+  },
+
+  // Mont d'Or : mini-tartiflettes de grenaille
+  tartiflettes(u) {
+    const rnd = prng(221);
+    let s = woodBoard(u);
+    for (const [x, y, a] of [[100, 106, -8], [200, 98, 6], [300, 108, -4], [104, 206, 5], [204, 212, -6], [302, 204, 8]]) {
+      s += `<path d="M${x + 10} ${y - 6}l16 -32" stroke="#E7D1A5" stroke-width="2.4" stroke-linecap="round"/><circle cx="${x + 26}" cy="${y - 38}" r="2.6" fill="#8A5A31"/>`;
+      s += `<g transform="rotate(${a} ${x} ${y})">${shadow(u, x + 3, y + 8, 34, 26, 0.45)}<ellipse cx="${x}" cy="${y}" rx="34" ry="27" fill="${G(u, 'potato')}"/>` + dots(rnd, x, y + 12, 26, 5, ['#8E5E2A'], 1.2);
+      s += `<ellipse cx="${x}" cy="${y - 2}" rx="24" ry="18" fill="#F3E2B4"/><path d="${blob(rnd, x, y - 3, 26, 14, 0.32)}" fill="${G(u, 'melt')}"/>`;
+      s += `<path d="M${x + 18} ${y + 4}q6 8 2 16q-4 2 -5 -4Z" fill="#F6D888"/>`;
+      for (let k = 0; k < 4; k++) { const bx = x - 12 + rnd() * 24, by = y - 12 + rnd() * 18; s += `<rect x="${r1(bx)}" y="${r1(by)}" width="6" height="4" rx="1" fill="#C0605A" stroke="#7E3A2E" stroke-width=".8" transform="rotate(${r1(rnd() * 90)} ${r1(bx)} ${r1(by)})"/>`; }
+      s += dots(rnd, x, y - 3, 18, 6, ['#D7A23E'], 1.8) + `<ellipse cx="${x - 8}" cy="${y - 10}" rx="8" ry="3.5" fill="#FFFFFF" opacity=".5"/></g>`;
+    }
+    return s + steam(200, 70) + steam(104, 180, 2) + steam(302, 178, 2);
+  },
+
+  // Mont d'Or : chapeaux de champignons farcis
+  champignons(u) {
+    const rnd = prng(222);
+    let s = slateBoard(u);
+    s += rosemary(62, 252, 50, 70) + rosemary(348, 66, 46, -60);
+    for (const [x, y] of [[106, 104], [200, 96], [294, 104], [106, 204], [200, 210], [294, 204]]) {
+      s += shadow(u, x + 3, y + 8, 36, 32, 0.5);
+      s += `<circle cx="${x}" cy="${y}" r="34" fill="#C9A77A" stroke="#8F6A43" stroke-width="1.4"/><circle cx="${x}" cy="${y}" r="29" fill="#E2CBA4"/>`;
+      for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; s += `<path d="M${r1(x + Math.cos(a) * 22)} ${r1(y + Math.sin(a) * 22)}L${r1(x + Math.cos(a) * 29)} ${r1(y + Math.sin(a) * 29)}" stroke="#A88560" stroke-width=".9"/>`; }
+      s += `<path d="${blob(rnd, x, y, 23, 13, 0.25)}" fill="${G(u, 'melt')}"/>` + dots(rnd, x, y, 14, 5, ['#E1A24A'], 2);
+      s += hazelHalf(x - 8, y + 4, 4.5) + hazelHalf(x + 9, y - 3, 4);
+      s += `<rect x="${x - 2}" y="${y - 12}" width="12" height="2.2" rx="1.1" transform="rotate(-25 ${x + 4} ${y - 11})" fill="#3E8E3C"/><rect x="${x - 12}" y="${y + 8}" width="10" height="2.2" rx="1.1" transform="rotate(20 ${x - 7} ${y + 9})" fill="#3E8E3C"/>`;
+      s += `<ellipse cx="${x - 7}" cy="${y - 9}" rx="8" ry="3.4" fill="#FFFFFF" opacity=".5"/>`;
+    }
+    return s + steam(200, 70) + steam(106, 180, 2) + steam(294, 180, 2);
+  },
+
+  // Mimolette : mini-cakes en caissettes
+  cakes(u) {
+    const rnd = prng(223);
+    let s = woodBoard(u);
+    for (const [x, y] of [[104, 104], [200, 98], [296, 104], [104, 206], [200, 212], [296, 206]]) {
+      s += shadow(u, x + 3, y + 8, 36, 33, 0.45);
+      s += `<path d="${ring(x, y, 36, 32, 26)}" fill="#F6F1E6" stroke="#D8CDB8" stroke-width="1" stroke-linejoin="round"/>`;
+      s += `<path d="${blob(rnd, x, y - 1, 30, 14, 0.12)}" fill="${G(u, 'gold')}"/>`;
+      s += `<path d="${blob(rnd, x + 2, y - 3, 17, 10, 0.4)}" fill="#E8752A" opacity=".9"/>` + dots(rnd, x, y, 20, 6, ['#E8752A', '#C45A14'], 2.4);
+      for (let k = 0; k < 3; k++) { const bx = x - 14 + rnd() * 28, by = y - 12 + rnd() * 24; s += `<rect x="${r1(bx)}" y="${r1(by)}" width="6" height="6" rx="1.2" fill="#F08A3A" stroke="#B9480E" stroke-width=".8"/>`; }
+      s += hazelHalf(x - 12, y + 10, 4) + `<ellipse cx="${x - 9}" cy="${y - 12}" rx="9" ry="4" fill="#FFFFFF" opacity=".3"/>`;
+    }
+    return s + steam(200, 72, 2) + sparkles([[152, 156], [248, 156], [354, 58]]);
+  },
+
+  // Mimolette : torsades feuilletées
+  torsades(u) {
+    const rnd = prng(224);
+    let s = woodBoard(u);
+    const tw = (x1, y1, x2, y2) => {
+      const n = 17, dx = (x2 - x1) / n, dy = (y2 - y1) / n, ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+      let t = `<path d="M${x1 + 3} ${y1 + 8}L${x2 + 3} ${y2 + 8}" stroke="#000" stroke-opacity=".4" stroke-width="18" stroke-linecap="round" filter="url(#${u}-blur)"/>`;
+      for (let k = 0; k <= n; k++) {
+        const cx = r1(x1 + dx * k), cy = r1(y1 + dy * k), odd = k % 2;
+        t += `<ellipse cx="${cx}" cy="${cy}" rx="12" ry="9" transform="rotate(${r1(ang + (odd ? 35 : -35))} ${cx} ${cy})" fill="${odd ? '#E8B45E' : '#F0C877'}" stroke="#A3662A" stroke-width="1.1"/>`;
+        if (!odd) t += `<path d="M${r1(cx - 5)} ${cy}h10" stroke="#E8752A" stroke-width="3.2" stroke-linecap="round" transform="rotate(${r1(ang - 35)} ${cx} ${cy})"/>`;
+      }
+      for (let k = 0; k < 8; k++) { const f = rnd(); t += `<circle cx="${r1(x1 + (x2 - x1) * f + rnd() * 8 - 4)}" cy="${r1(y1 + (y2 - y1) * f + rnd() * 8 - 4)}" r="${r1(1 + rnd() * 1.4)}" fill="${k % 2 ? '#B9480E' : '#E0681B'}"/>`; }
+      return t;
+    };
+    s += tw(70, 84, 330, 68) + tw(66, 130, 334, 118) + tw(70, 176, 330, 168) + tw(68, 222, 332, 218);
+    return s + sparkles([[200, 52], [52, 254], [350, 254]]);
+  },
+
+  // Mimolette : mini-welsh et verre de bière ambrée
+  welsh(u) {
+    const rnd = prng(225);
+    let s = slateBoard(u);
+    s += `${shadow(u, 342, 238, 26, 8, 0.5)}<path d="M322 166h40l-4 70h-32Z" fill="#B5651D" opacity=".92"/><rect x="320" y="156" width="44" height="14" rx="5" fill="#FFF4DE"/><path d="M322 166h40l-4 70h-32Z" fill="none" stroke="#FFFFFF" stroke-opacity=".5" stroke-width="2"/><path d="M330 178v48" stroke="#FFFFFF" stroke-opacity=".35" stroke-width="3"/>`;
+    for (const [x, y, a] of [[90, 100, -5], [182, 94, 6], [274, 100, -4], [96, 200, 4], [192, 206, -6]]) {
+      s += `<g transform="rotate(${a} ${x} ${y})"><rect x="${x - 28}" y="${y - 24}" width="60" height="58" rx="5" fill="#000" opacity=".45" filter="url(#${u}-blur)"/>`;
+      s += `<rect x="${x - 31}" y="${y - 30}" width="62" height="60" rx="6" fill="${G(u, 'toast')}" stroke="#94591F" stroke-width="2"/>`;
+      s += `<path d="${blob(rnd, x, y, 29, 14, 0.15)}" fill="#E8752A"/><path d="${blob(rnd, x - 2, y - 2, 20, 12, 0.3)}" fill="#F49A4C"/>`;
+      s += dots(rnd, x, y, 24, 10, ['#8A3A0A', '#A3420C'], 2.2) + dots(rnd, x, y, 18, 5, ['#FFC48A'], 1.4);
+      s += `<path d="M${x + 6} ${y - 8}l14 -30" stroke="#E7D1A5" stroke-width="2.4" stroke-linecap="round"/><circle cx="${x + 20}" cy="${y - 40}" r="2.6" fill="#E0681B"/>`;
+      s += `<ellipse cx="${x - 8}" cy="${y - 10}" rx="9" ry="3.5" fill="#FFFFFF" opacity=".35"/></g>`;
+    }
+    return s + steam(182, 68) + steam(96, 174, 2) + steam(274, 76, 2);
+  },
+
+  // Roquefort : mini-tatins de poire, éclat de Roquefort et noix
+  tatins(u) {
+    const rnd = prng(226);
+    let s = slateBoard(u);
+    for (const [x, y] of [[106, 104], [200, 96], [294, 104], [106, 204], [200, 210], [294, 204]]) {
+      s += shadow(u, x + 3, y + 8, 34, 32, 0.5);
+      s += `<circle cx="${x}" cy="${y}" r="33" fill="${G(u, 'gold')}" stroke="#A3662A" stroke-width="1.2"/><circle cx="${x}" cy="${y}" r="27" fill="${G(u, 'caramel')}"/>`;
+      for (let k = 0; k < 9; k++) { const a = rnd() * Math.PI * 2, d = rnd() * 18, bx = x + Math.cos(a) * d, by = y + Math.sin(a) * d; s += `<rect x="${r1(bx - 5)}" y="${r1(by - 5)}" width="10" height="10" rx="2" fill="#D98A35" stroke="#8C4A12" stroke-width=".8" transform="rotate(${r1(rnd() * 60)} ${r1(bx)} ${r1(by)})"/>`; }
+      s += `<path d="${blob(rnd, x + 2, y - 2, 12, 9, 0.35)}" fill="#F4F2EA"/>` + dots(rnd, x + 2, y - 2, 9, 6, ['#4E737A', '#2F4E54'], 1.2);
+      s += walnut(x - 10, y + 10, 5.5, 30) + `<ellipse cx="${x - 9}" cy="${y - 12}" rx="9" ry="3.5" fill="#FFFFFF" opacity=".35"/>`;
+    }
+    return s + steam(200, 70, 2) + sparkles([[152, 152], [248, 152], [354, 252]]);
+  },
+
+  // Roquefort : cheesecakes en caissettes, perle de figue
+  cheesecakes(u) {
+    const rnd = prng(227);
+    let s = slateBoard(u);
+    s += `<g transform="rotate(12 346 65)">${shadow(u, 348, 70, 24, 14, 0.4)}<rect x="322" y="50" width="48" height="30" rx="4" fill="#B5753A" stroke="#7E4A1C" stroke-width="1.5"/><rect x="328" y="56" width="36" height="18" rx="2" fill="none" stroke="#8A5524" stroke-width="1"/></g>`;
+    for (const [x, y] of [[100, 104], [196, 98], [292, 112], [104, 208], [200, 212], [300, 214]]) {
+      s += shadow(u, x + 3, y + 8, 36, 33, 0.5);
+      s += `<path d="${ring(x, y, 36, 32, 26)}" fill="#FBFAF6" stroke="#D8D2C6" stroke-width="1" stroke-linejoin="round"/>`;
+      s += `<circle cx="${x}" cy="${y}" r="29" fill="#9C6430"/><circle cx="${x}" cy="${y}" r="26" fill="#F6F3EA"/>` + dots(rnd, x, y, 22, 12, ['#4E737A', '#2F4E54', '#7E9CA0'], 1.3);
+      s += `<path d="${blob(rnd, x + 2, y - 1, 8, 9, 0.3)}" fill="${G(u, 'fig')}"/><circle cx="${x}" cy="${y - 3}" r="2" fill="#FFFFFF" opacity=".5"/>`;
+      s += `<ellipse cx="${x - 9}" cy="${y - 12}" rx="9" ry="3.5" fill="#FFFFFF" opacity=".4"/>`;
+    }
+    return s + sparkles([[148, 156], [248, 156], [54, 252]]);
+  },
+
+  // Roquefort : dattes Medjool farcies
+  dattes(u) {
+    const rnd = prng(228);
+    let s = slateBoard(u);
+    const dt = (x, y, a) => {
+      let t = `<g transform="rotate(${a} ${x} ${y})">${shadow(u, x + 3, y + 8, 44, 18, 0.5)}`;
+      t += `<ellipse cx="${x}" cy="${y}" rx="44" ry="20" fill="${G(u, 'date')}" stroke="#2A1006" stroke-width="1.2"/>`;
+      t += `<path d="M${x - 34} ${y - 8}q34 -10 68 0M${x - 30} ${y + 11}q30 6 60 0" stroke="#A86A40" stroke-width="1.2" fill="none" opacity=".55"/>`;
+      t += `<path d="M${x - 37} ${y}Q${x} ${y - 15} ${x + 37} ${y}Q${x} ${y + 13} ${x - 37} ${y}Z" fill="#6E3A20"/>`;
+      t += `<rect x="${x - 40}" y="${y - 8}" width="80" height="14" rx="4" fill="#F4F2EA" stroke="#DDD8CA" stroke-width="1"/>` + dots(rnd, x, y - 1, 30, 12, ['#4E737A', '#2F4E54'], 1.2);
+      t += walnut(x + 4, y - 5, 8, -10) + `<ellipse cx="${x - 20}" cy="${y - 13}" rx="10" ry="3" fill="#FFFFFF" opacity=".18"/></g>`;
+      return t;
+    };
+    for (const [x, y, a] of [[112, 92, -10], [290, 90, 8], [200, 150, -4], [112, 212, 6], [290, 214, -8]]) s += dt(x, y, a);
+    s += dots(rnd, 200, 152, 120, 12, ['#FFFFFF'], 0.9);
+    return s + sparkles([[200, 60], [54, 152], [350, 152]]);
+  },
 };
 
 export function dish(name, title = '') {
@@ -440,16 +701,16 @@ function item(shape, x, y, s, L) {
   switch (shape) {
     case 'star': return `<path class="kf" ${F(d)} d="${starPath(x, y, s * 1.15, s * 0.55, 0)}"/><rect class="kf thin" ${F(c)} x="${r1(x - s * 0.4)}" y="${r1(y - s * 0.12)}" width="${r1(s * 0.8)}" height="${r1(s * 0.28)}" rx="2"/>`;
     case 'ball': return `<circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${s}"/><circle ${F(c)} cx="${r1(x - s * 0.3)}" cy="${r1(y - s * 0.3)}" r="${r1(s * 0.22)}"/><circle ${F(c)} cx="${r1(x + s * 0.25)}" cy="${r1(y - s * 0.15)}" r="${r1(s * 0.16)}"/>`;
-    case 'cup': return `<path class="kf" ${F(d)} d="M${x - s} ${y - s * 0.2}Q${x} ${y + s * 1.4} ${x + s} ${y - s * 0.2}Z"/><path class="kf thin" ${F(CREAM)} d="M${r1(x - s * 0.7)} ${r1(y - s * 0.2)}q${r1(s * 0.35)} -${r1(s * 0.9)} ${r1(s * 0.7)} -${r1(s * 0.2)}q${r1(s * 0.35)} -${r1(s * 0.7)} ${r1(s * 0.7)} ${r1(s * 0.2)}Z"/><circle ${F('#7A1F35')} cx="${x}" cy="${r1(y - s * 0.55)}" r="${r1(s * 0.16)}"/>`;
+    case 'cup': return `<path class="kf" ${F(d)} d="M${x - s} ${y - s * 0.2}Q${x} ${y + s * 1.4} ${x + s} ${y - s * 0.2}Z"/><path class="kf thin" ${F(CREAM)} d="M${r1(x - s * 0.7)} ${r1(y - s * 0.2)}q${r1(s * 0.35)} -${r1(s * 0.9)} ${r1(s * 0.7)} -${r1(s * 0.2)}q${r1(s * 0.35)} -${r1(s * 0.7)} ${r1(s * 0.7)} ${r1(s * 0.2)}Z"/><circle ${F(L.top || '#7A1F35')} cx="${x}" cy="${r1(y - s * 0.55)}" r="${r1(s * 0.16)}"/>`;
     case 'candy': return `<path class="kf" ${F(d)} d="M${r1(x - s * 0.7)} ${r1(y)}L${r1(x - s * 1.4)} ${r1(y - s * 0.55)}V${r1(y + s * 0.55)}ZM${r1(x + s * 0.7)} ${r1(y)}L${r1(x + s * 1.4)} ${r1(y - s * 0.55)}V${r1(y + s * 0.55)}Z"/><rect class="kf" ${F(d)} x="${r1(x - s * 0.8)}" y="${r1(y - s * 0.45)}" width="${r1(s * 1.6)}" height="${r1(s * 0.9)}" rx="${r1(s * 0.42)}"/>`;
     case 'truffle': return `<path class="kf thin" ${F('#D7AC52')} d="${ring(x, y + s * 0.2, s * 1.15, s * 1.0, 10)}"/><circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${r1(s * 0.85)}"/>`;
     case 'glass': return `<path class="kf" ${F('#FFFFFF')} fill-opacity=".4" d="M${r1(x - s * 0.7)} ${r1(y - s * 1.2)}L${r1(x - s * 0.55)} ${r1(y + s)}H${r1(x + s * 0.55)}L${r1(x + s * 0.7)} ${r1(y - s * 1.2)}"/><path ${F(d)} d="M${r1(x - s * 0.6)} ${r1(y - s * 0.3)}L${r1(x - s * 0.52)} ${r1(y + s * 0.9)}H${r1(x + s * 0.52)}L${r1(x + s * 0.6)} ${r1(y - s * 0.3)}Z"/><path ${F(c)} d="M${r1(x - s * 0.66)} ${r1(y - s * 0.95)}H${r1(x + s * 0.66)}L${r1(x + s * 0.6)} ${r1(y - s * 0.3)}H${r1(x - s * 0.6)}Z"/>`;
     case 'box': return `<circle class="kf" ${F('#E3C994')} cx="${x}" cy="${y}" r="${s}"/><circle ${F('#9A6A3B')} cx="${x}" cy="${y}" r="${r1(s * 0.84)}"/><circle ${F(c)} cx="${x}" cy="${y}" r="${r1(s * 0.74)}"/><circle ${F('#FFF6D6')} cx="${x}" cy="${y}" r="${r1(s * 0.34)}"/>`;
     case 'tri': return `<path class="kf" ${F(d)} d="M${x} ${r1(y - s * 1.1)}L${r1(x + s)} ${r1(y + s * 0.7)}H${r1(x - s)}Z"/><path class="k thin" d="M${r1(x - s * 0.4)} ${r1(y + s * 0.35)}L${r1(x + s * 0.1)} ${r1(y - s * 0.45)}"/>`;
-    case 'square': return `<rect class="kf" ${F(d)} x="${x - s}" y="${y - s}" width="${s * 2}" height="${s * 2}" rx="${r1(s * 0.2)}"/><circle ${F(c)} cx="${x}" cy="${y}" r="${r1(s * 0.55)}"/><circle ${F(BERRY)} cx="${r1(x + s * 0.15)}" cy="${r1(y - s * 0.15)}" r="${r1(s * 0.2)}"/>`;
+    case 'square': return `<rect class="kf" ${F(d)} x="${x - s}" y="${y - s}" width="${s * 2}" height="${s * 2}" rx="${r1(s * 0.2)}"/><circle ${F(c)} cx="${x}" cy="${y}" r="${r1(s * 0.55)}"/><circle ${F(L.top || BERRY)} cx="${r1(x + s * 0.15)}" cy="${r1(y - s * 0.15)}" r="${r1(s * 0.2)}"/>`;
     case 'round': return `<circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${s}"/><rect ${F('#F2CF86')} x="${r1(x - s * 0.5)}" y="${r1(y - s * 0.5)}" width="${r1(s * 0.45)}" height="${r1(s * 0.42)}" rx="2"/><rect ${F('#F2CF86')} x="${r1(x + s * 0.05)}" y="${r1(y - s * 0.1)}" width="${r1(s * 0.45)}" height="${r1(s * 0.42)}" rx="2"/><circle ${F(c)} cx="${r1(x - s * 0.1)}" cy="${r1(y + s * 0.4)}" r="${r1(s * 0.22)}"/>`;
     case 'leaf': return `<path class="kf" ${F(d)} d="M${r1(x - s * 1.3)} ${y}C${r1(x - s * 0.6)} ${r1(y - s * 0.9)} ${r1(x + s * 0.6)} ${r1(y - s * 0.9)} ${r1(x + s * 1.3)} ${y}C${r1(x + s * 0.6)} ${r1(y + s * 0.6)} ${r1(x - s * 0.6)} ${r1(y + s * 0.6)} ${r1(x - s * 1.3)} ${y}Z"/><path d="M${r1(x - s * 0.8)} ${y}H${r1(x + s * 0.8)}" stroke="${c}" stroke-width="${r1(s * 0.35)}" stroke-linecap="round"/><circle ${F(BERRY)} cx="${r1(x + s * 0.2)}" cy="${r1(y - s * 0.05)}" r="${r1(s * 0.16)}"/>`;
-    case 'cake': return `<path class="kf thin" ${F('#F4EFE5')} d="${ring(x, y, s * 1.12, s * 1.0, 12)}"/><circle class="kf thin" ${F('#FBF4E2')} cx="${x}" cy="${y}" r="${r1(s * 0.86)}"/><circle ${F(c)} cx="${x}" cy="${y}" r="${r1(s * 0.32)}"/>`;
+    case 'cake': return `<path class="kf thin" ${F('#F4EFE5')} d="${ring(x, y, s * 1.12, s * 1.0, 12)}"/><circle class="kf thin" ${F(L.top ? '#F6F3EA' : d)} cx="${x}" cy="${y}" r="${r1(s * 0.86)}"/><circle ${F(L.top || c)} cx="${x}" cy="${y}" r="${r1(s * 0.32)}"/>`;
     case 'snow': return `<circle class="kf" ${F('#FFFFFF')} cx="${x}" cy="${r1(y + s * 0.45)}" r="${r1(s * 0.75)}"/><circle class="kf" ${F('#FFFFFF')} cx="${x}" cy="${r1(y - s * 0.6)}" r="${r1(s * 0.5)}"/><path ${F('#F07A1A')} d="M${x} ${r1(y - s * 0.62)}l${r1(s * 0.45)} ${r1(s * 0.08)}l-${r1(s * 0.45)} ${r1(s * 0.1)}Z"/><rect ${F(LEAF)} x="${r1(x - s * 0.5)}" y="${r1(y - s * 0.22)}" width="${r1(s)}" height="${r1(s * 0.18)}" rx="2"/>`;
     case 'disc': return `<ellipse class="kf thin" ${F(c)} cx="${x}" cy="${r1(y + s * 0.15)}" rx="${r1(s * 1.3)}" ry="${r1(s * 1.0)}"/><circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${r1(s * 0.85)}"/><path d="M${r1(x - s * 0.6)} ${r1(y - s * 0.1)}q${r1(s * 0.3)} -${r1(s * 0.4)} ${r1(s * 0.6)} 0t${r1(s * 0.6)} 0" stroke="#F2A914" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
     case 'crouton': return `<rect class="kf" ${F('#E3B062')} x="${r1(x - s * 0.8)}" y="${r1(y - s * 0.8)}" width="${r1(s * 1.6)}" height="${r1(s * 1.6)}" rx="${r1(s * 0.3)}"/><circle ${F('#B47533')} cx="${r1(x - s * 0.25)}" cy="${r1(y - s * 0.2)}" r="${r1(s * 0.14)}"/><circle ${F('#B47533')} cx="${r1(x + s * 0.3)}" cy="${r1(y + s * 0.25)}" r="${r1(s * 0.12)}"/>`;
@@ -464,6 +725,12 @@ function item(shape, x, y, s, L) {
     case 'shard': return `<path class="kf" ${F(c)} d="M${r1(x - s)} ${r1(y + s * 0.2)}L${r1(x - s * 0.3)} ${r1(y - s * 0.9)}L${r1(x + s * 0.9)} ${r1(y - s * 0.4)}L${r1(x + s * 0.7)} ${r1(y + s * 0.8)}L${r1(x - s * 0.4)} ${r1(y + s * 0.9)}Z"/><rect ${F('#B9452A')} x="${r1(x - s * 0.25)}" y="${r1(y - s * 0.3)}" width="${r1(s * 0.5)}" height="${r1(s * 0.5)}" rx="2"/>`;
     case 'lolly': return `<path class="k" d="M${x} ${r1(y + s * 0.8)}V${r1(y + s * 2)}" style="stroke:#C9A56A;stroke-width:4"/><circle class="kf" ${F(c)} cx="${x}" cy="${y}" r="${s}"/><circle ${F('#B9480E')} cx="${r1(x - s * 0.3)}" cy="${r1(y - s * 0.2)}" r="${r1(s * 0.12)}"/><circle ${F('#B9480E')} cx="${r1(x + s * 0.3)}" cy="${r1(y + s * 0.25)}" r="${r1(s * 0.1)}"/><circle ${F('#FFB36E')} cx="${r1(x + s * 0.1)}" cy="${r1(y - s * 0.4)}" r="${r1(s * 0.1)}"/>`;
     case 'potato': return `<ellipse class="kf" ${F(d)} cx="${x}" cy="${y}" rx="${r1(s * 1.15)}" ry="${r1(s * 0.9)}"/><path ${F(c)} d="${blob(prng(Math.round(x * 3 + y)), x, r1(y - s * 0.15), s * 0.8, 9, 0.3)}"/>`;
+    case 'croque': return `<rect class="kf" ${F(d)} x="${x - s}" y="${r1(y - s)}" width="${s * 2}" height="${r1(s * 0.85)}" rx="${r1(s * 0.2)}"/><rect class="kf thin" ${F(c)} x="${r1(x - s * 1.12)}" y="${r1(y - s * 0.18)}" width="${r1(s * 2.24)}" height="${r1(s * 0.44)}" rx="${r1(s * 0.2)}"/><path d="M${r1(x - s)} ${r1(y + s * 0.04)}H${r1(x + s)}" stroke="#211A17" stroke-width="${r1(Math.max(1.5, s * 0.1))}"/><rect class="kf" ${F(d)} x="${x - s}" y="${r1(y + s * 0.26)}" width="${s * 2}" height="${r1(s * 0.74)}" rx="${r1(s * 0.2)}"/>`;
+    case 'mushroom': return `<circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${s}"/><circle ${F('#B8956A')} cx="${x}" cy="${y}" r="${r1(s * 0.78)}"/><circle ${F(c)} cx="${x}" cy="${y}" r="${r1(s * 0.62)}"/><circle ${F('#FFF6D6')} cx="${r1(x - s * 0.2)}" cy="${r1(y - s * 0.2)}" r="${r1(s * 0.2)}"/>`;
+    case 'twist': return [-2, -1, 0, 1, 2].map((k) => `<ellipse class="kf thin" ${F(k % 2 ? d : c)} cx="${r1(x + k * s * 0.55)}" cy="${y}" rx="${r1(s * 0.42)}" ry="${r1(s * 0.3)}" transform="rotate(${k % 2 ? 40 : -40} ${r1(x + k * s * 0.55)} ${y})"/>`).join('');
+    case 'welsh': return `<rect class="kf" ${F(d)} x="${x - s}" y="${y - s}" width="${s * 2}" height="${s * 2}" rx="${r1(s * 0.18)}"/><path ${F(c)} d="${blob(prng(Math.round(x * 5 + y)), x, y, s * 0.82, 10, 0.2)}"/><circle ${F('#8A3A0A')} cx="${r1(x - s * 0.3)}" cy="${r1(y - s * 0.2)}" r="${r1(s * 0.12)}"/><circle ${F('#8A3A0A')} cx="${r1(x + s * 0.3)}" cy="${r1(y + s * 0.2)}" r="${r1(s * 0.14)}"/><circle ${F('#8A3A0A')} cx="${r1(x + s * 0.1)}" cy="${r1(y - s * 0.4)}" r="${r1(s * 0.09)}"/>`;
+    case 'tatin': return `<circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${s}"/><circle ${F('#B8621E')} cx="${x}" cy="${y}" r="${r1(s * 0.8)}"/><rect ${F('#E39A45')} x="${r1(x - s * 0.55)}" y="${r1(y - s * 0.1)}" width="${r1(s * 0.4)}" height="${r1(s * 0.4)}" rx="2"/><rect ${F('#E39A45')} x="${r1(x + s * 0.1)}" y="${r1(y + s * 0.15)}" width="${r1(s * 0.38)}" height="${r1(s * 0.38)}" rx="2"/><path ${F(c)} d="${blob(prng(Math.round(x * 3 + y)), x + s * 0.05, y - s * 0.3, s * 0.38, 8, 0.35)}"/><circle ${F('#4E737A')} cx="${x}" cy="${r1(y - s * 0.3)}" r="${r1(s * 0.08)}"/>`;
+    case 'date': return `<ellipse class="kf" ${F(d)} cx="${x}" cy="${y}" rx="${r1(s * 1.3)}" ry="${r1(s * 0.65)}"/><rect class="kf thin" ${F(c)} x="${r1(x - s * 1.1)}" y="${r1(y - s * 0.22)}" width="${r1(s * 2.2)}" height="${r1(s * 0.44)}" rx="${r1(s * 0.15)}"/><circle ${F('#4E737A')} cx="${r1(x - s * 0.4)}" cy="${y}" r="${r1(s * 0.08)}"/><circle ${F('#4E737A')} cx="${r1(x + s * 0.3)}" cy="${y}" r="${r1(s * 0.1)}"/><ellipse ${F('#A86C36')} cx="${r1(x + s * 0.1)}" cy="${r1(y - s * 0.35)}" rx="${r1(s * 0.35)}" ry="${r1(s * 0.25)}"/>`;
     default: return `<circle class="kf" ${F(d)} cx="${x}" cy="${y}" r="${s}"/>`;
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "Plateau Givré · fromages du réveillon",
   "short_name": "Plateau Givré",
-  "description": "5 fromages, 15 bouchées de Noël, recettes animées et courses au Super U.",
+  "description": "5 fromages, 30 recettes de bouchées de Noël, recettes animées et courses au Super U.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
