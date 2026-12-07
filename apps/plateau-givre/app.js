@@ -302,7 +302,7 @@ function viewPlateau() {
 
     <section class="section">
       <div class="sec-head"><h2>Planning</h2><p>Presque tout se prépare à l’avance.</p></div>
-      <ol class="plan">${PLANNING.map((p) => `<li><time>${esc(p.when)}</time><div><h3>${esc(p.title)}</h3><ul>${p.items.map((it) => `<li>${esc(it)}</li>`).join('')}</ul>${p.r ? `<p class="links">${p.r.map((id) => `<a href="#r-${id}">${esc(NICK[id])}</a>`).join('')}</p>` : ''}</div></li>`).join('')}</ol>
+      <ol class="plan">${PLANNING.map((p) => `<li><time>${esc(p.when)}</time><div><h3>${esc(p.title)}</h3><ul>${p.items.map((it) => `<li>${esc(it)}</li>`).join('')}</ul>${p.r ? `<p class="links">${p.r.filter((id) => S.sel.includes(id)).map((id) => `<a href="#r-${id}">${esc(NICK[id])}</a>`).join('')}</p>` : ''}</div></li>`).join('')}${(() => { const alts = RECIPES.filter((r) => r.alt && S.sel.includes(r.id)); return alts.length ? `<li><time>Tes variantes</time><div><h3>Ce qui s’avance</h3><ul>${alts.map((r) => `<li><a href="#r-${r.id}">${esc(NICK[r.id])}</a> : ${esc(r.ahead)}</li>`).join('')}</ul></div></li>` : ''; })()}</ol>
     </section>
 
     <footer class="credits">
