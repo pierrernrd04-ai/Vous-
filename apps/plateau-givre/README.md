@@ -1,6 +1,6 @@
 # Plateau Givré
 
-Le plateau de fromages du réveillon, en bouchées : 5 fromages de caractère, 3 bouchées pour chacun (15 recettes), et dans chaque bouchée c'est le fromage qui domine (environ 200 g de fromage par invité). Avec la liste de courses pour le Super U de Saint-Georges-sur-Loire, des recettes animées pas à pas et une vidéo par recette.
+Le plateau de fromages du réveillon, en bouchées : 5 fromages de caractère, 6 recettes pour chacun (30 recettes : un menu proposé de 15 bouchées et 15 variantes), et dans chaque bouchée c'est le fromage qui domine (environ 200 g de fromage par invité avec le menu proposé). Avec la liste de courses pour le Super U de Saint-Georges-sur-Loire, des recettes animées pas à pas et une vidéo par recette.
 
 Application web installable (PWA), sans dépendance ni build.
 
@@ -25,15 +25,25 @@ Dans l'ordre de dégustation, du plus doux au plus puissant. Le chiffre entre pa
 | Mimolette extra-vieille | Éclats de mimolette, pâte de coing et noix de pécan (10 g) · Sucettes croustillantes 100 % mimolette (9 g) · Grenailles en robe de mimolette fondue (10 g) |
 | Roquefort AOP | Dés de Roquefort, gelée de Coteaux du Layon (10 g) · Barquettes d'endive, crème de Roquefort (9 g) · Tartines de seigle au Roquefort fondu et figue (11 g) |
 
-**Allergies** : aucune recette n'utilise de lait de chèvre (la mimolette, au lait de vache, remplace le chèvre). Le Roquefort est au lait de brebis : l'option « sans brebis » le remplace partout (courses, ingrédients) par la Fourme d'Ambert AOP, au lait de vache.
+Les variantes (trois par fromage), à ajouter au menu ou à échanger avec une bouchée du menu proposé :
+
+| Fromage | Variantes |
+|---|---|
+| Brie truffé | Mini croque-monsieur au brie truffé, beurre noisette (14 g) · Papillotes feuilletées au brie truffé (12 g) · Fausses truffes au brie truffé, noisette et cacao (12 g) |
+| Comté | Gougères au comté, cœur de comté fondu (10 g) · Étoiles sablées au comté, copeau de comté cru (9 g) · Coupelles croustillantes de comté, crème de comté et poire (13 g) |
+| Mont d'Or | Pain d'épices grillé, Mont d'Or fondu et poire rôtie (15 g) · Mini-tartiflettes de grenaille au Mont d'Or (15 g) · Champignons rôtis farcis au Mont d'Or et noisettes (15 g) |
+| Mimolette | Mini-cakes à la mimolette et noisettes (11 g) · Torsades feuilletées à la mimolette et au cumin (9 g) · Mini-welsh à la mimolette et à la bière ambrée (13 g) |
+| Roquefort | Mini-tatins de poire, Roquefort fondu et noix (10 g) · Cheesecakes au Roquefort, spéculoos et figue (11 g) · Dattes Medjool farcies au Roquefort, noix au miel (10 g) |
+
+**Allergies** : aucune recette n'utilise de lait de chèvre (la mimolette, au lait de vache, remplace le chèvre ; le fromage frais des cheesecakes doit être au lait de vache, l'appli le rappelle). Le Roquefort est au lait de brebis : l'option « sans brebis » le remplace partout (courses, ingrédients) par la Fourme d'Ambert AOP, au lait de vache.
 
 ## Ce que fait l'appli
 
 Interface sobre, pensée comme une fiche technique de cuisine : fond clair, filets fins, chiffres en chasse fixe, la couleur de chaque fromage en pastille. Cinq onglets : Plateau, Fromages, Recettes, Courses, Super U.
 
 - **Plateau** : écran d'ouverture et plateau animés, les cinq fromages en étiquettes (force, lait, grammes par invité), l'option sans brebis, le plan du plateau dans l'ordre de dégustation, les 15 bouchées, les accords vins d'Anjou, le planning du 19 au 24 décembre.
-- **Fromages** : une page par fromage, avec deux onglets : **Fiche** (lait, famille, affinage, température de service, la coupe, référence Super U, vin) et **Recettes** (ses trois bouchées).
-- **Recettes** (onglet) : les quinze fiches techniques classées par fromage, avec un filtre par fromage ; chaque ligne donne le fromage par pièce, sa part, le temps et le service.
+- **Fromages** : une page par fromage, avec deux onglets : **Fiche** (lait, famille, affinage, température de service, la coupe, référence Super U, vin) et **Recettes** (ses six recettes : les trois du menu proposé, puis les trois variantes).
+- **Recettes** (onglet) : les trente fiches techniques classées par fromage, avec un filtre par fromage ; chaque ligne donne le fromage par pièce, sa part, le temps et le service, et une case « Au menu » : cocher ou décocher change le menu et la liste de courses. Un lien ramène au menu proposé de quinze bouchées.
 - **Fiche technique** : sur chaque recette, le rendement, la quantité de fromage par bouchée et sa part dans la bouchée, la coupe propre à la bouchée, les quantités recalculées pour le nombre d'invités (le fromage en tête), le coût par pièce, la référence Super U de chaque ingrédient, les étapes à cocher avec les ingrédients utilisés, des repères visuels, des minuteurs, les erreurs à éviter, la conservation et le dressage.
 - **Vidéos** : pour chaque recette, une vidéo animée (MP4, `videos/<recette>.mp4`) qui présente le fromage et sa coupe, les ingrédients puis chaque étape, et deux vidéos de cuisiniers ou de fromagers sur YouTube, vérifiées et citées (intégrées sur le site publié).
 - **Mode pas à pas animé** : une scène animée par geste, avec les vraies formes de la recette, lecture automatique, balayage pour changer d'étape, voix française en option, écran maintenu allumé.
