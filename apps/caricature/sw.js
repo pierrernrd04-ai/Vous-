@@ -1,5 +1,5 @@
 // Généré par tools/build-sw.mjs : ne pas modifier à la main.
-const VERSION = 'fd3207bf7d7e';
+const VERSION = '5ab63cedba6b';
 const SHELL = 'gt-shell-' + VERSION;
 const MODELS = 'gt-models-1';
 const SHELL_FILES = ["./","app.js","canonical.js","fonts.css","fonts/Anton-400-latin-ext.woff2","fonts/Anton-400-latin.woff2","fonts/Caveat-600-latin-ext.woff2","fonts/Caveat-600-latin.woff2","fonts/Cinzel-700-latin-ext.woff2","fonts/Cinzel-700-latin.woff2","fonts/DMSans-400-latin-ext.woff2","fonts/DMSans-400-latin.woff2","fonts/DMSans-500-latin-ext.woff2","fonts/DMSans-500-latin.woff2","fonts/DMSans-700-latin-ext.woff2","fonts/DMSans-700-latin.woff2","fonts/Fraunces-600-latin-ext.woff2","fonts/Fraunces-600-latin.woff2","fonts/Fraunces-800-latin-ext.woff2","fonts/Fraunces-800-latin.woff2","fonts/PlayfairDisplay-400i-latin-ext.woff2","fonts/PlayfairDisplay-400i-latin.woff2","fonts/PlayfairDisplay-700-latin-ext.woff2","fonts/PlayfairDisplay-700-latin.woff2","fonts/Rye-400-latin-ext.woff2","fonts/Rye-400-latin.woff2","fonts/SpecialElite-400-latin-ext.woff2","fonts/SpecialElite-400-latin.woff2","frames.js","geometry.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon.svg","icons/maskable-512.png","index.html","manifest.webmanifest","render-worker.js","stickers-themes.js","stickers.js","style.css","vendor/vision_bundle.mjs"];

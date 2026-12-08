@@ -578,7 +578,7 @@ export const THEMED = {
   } },
 
   // ===== Humour, scène, Bercy =====
-  bercy: { name: 'Affiche Bercy', cat: 'humour', ratio: 1.35, anchor: 'crop', at: [0.2, 0.74], size: 0.34, text: true, defText: (d) => d.name || 'Cousin', iconText: 'TOI', textLabel: "Nom en tête d'affiche", draw(ctx, s) {
+  bercy: { name: 'Affiche Bercy', cat: 'humour', ratio: 1.35, anchor: 'crop', at: [0.2, 0.74], size: 0.34, text: true, defText: 'Nicolas', iconText: 'Nicolas', textLabel: "Nom en tête d'affiche", draw(ctx, s) {
     rrect(ctx, -0.47, -0.66, 0.94, 1.32, 0.02); ctx.fillStyle = lin(ctx, 0, -0.66, 0, 0.66, [[0, '#1d2460'], [1, '#0a0d24']]); ctx.fill(); outline(ctx, 0.02);
     ctx.save(); rrect(ctx, -0.47, -0.66, 0.94, 1.32, 0.02); ctx.clip();
     ctx.fillStyle = 'rgba(255,220,120,0.14)';
@@ -587,7 +587,7 @@ export const THEMED = {
     for (let i = 0; i < 14; i++) { const t = i / 13; for (const [x, y] of [[-0.43 + t * 0.86, -0.62], [-0.43 + t * 0.86, 0.62]]) { circle(ctx, x, y, 0.016); ctx.fillStyle = '#ffe36b'; ctx.fill(); } }
     textFit(ctx, 'CE SOIR', 0, -0.48, 0.5, 0.08, ANTON, 0.08, { fill: '#ffd23f' });
     textFit(ctx, 'À BERCY', 0, -0.35, 0.8, 0.16, ANTON, 0.15, { fill: '#ffffff' });
-    textFit(ctx, s.text || 'Cousin', 0, -0.06, 0.82, 0.3, ANTON, 0.26, { fill: '#ffd23f', stroke: '#e8132b', sw: 0.12, oneLine: true });
+    textFit(ctx, s.text || 'Nicolas', 0, -0.06, 0.82, 0.3, ANTON, 0.26, { fill: '#ffd23f', stroke: '#e8132b', sw: 0.12, oneLine: true });
     textFit(ctx, 'LE SPECTACLE QUI FAIT RIRE TOUTE LA FAMILLE', 0, 0.16, 0.8, 0.12, DMSANS, 0.05, { fill: '#cfd6ff' });
     ctx.save(); ctx.translate(0.02, 0.4); ctx.rotate(-0.3);
     rrect(ctx, -0.34, -0.09, 0.68, 0.18, 0.02); ctx.lineWidth = 0.025; ctx.strokeStyle = '#ff2a3d'; ctx.stroke();
