@@ -2,7 +2,7 @@
 import { FaceLandmarker, ImageSegmenter } from './vendor/vision_bundle.mjs';
 import { analyze, estimateHead, buildWarp, computeCrop, macroForward, makeMacro } from './geometry.js';
 import { FRAMES, FONTS, artAspect, drawPoster, makeText, autoTexts } from './frames.js';
-import { STICKERS, drawSticker, stickerIcon } from './stickers.js';
+import { STICKERS, CATS, drawSticker, stickerIcon, stickerText } from './stickers.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -541,24 +541,44 @@ function addSticker(type) {
   const def = STICKERS[type], hf = headFrame(art.warp), M = art.warp.macro, dst = art.warp.dst, hd = S.head;
   const fwd = (x, y) => macroForward(M, x, y);
   const lm = (i) => fwd(dst[2 * i], dst[2 * i + 1]);
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const toUV = (p) => ({ u: (p[0] - hf.cx) / hf.R, v: (p[1] - hf.cy) / hf.R });
   const headTop = fwd(art.warp.headTop[0], art.warp.headTop[1]);
-  const headW = 2 * hd.ha * M.M;
+  const headW = 2 * hd.ha * M.M, up = hd.u, side = hd.v[0] >= 0 ? hd.v : [-hd.v[0], -hd.v[1]];
   const e1 = lm(33), e2 = lm(263), eyeW = Math.hypot(e2[0] - e1[0], e2[1] - e1[1]);
-  let pos, w;
+  const m1 = lm(61), m2 = lm(291), mouthW = Math.hypot(m2[0] - m1[0], m2[1] - m1[1]);
+  // du : vers le haut de la tête, ds : vers la droite de l'image
+  const at = (p, du, ds) => [p[0] + up[0] * du + side[0] * ds, p[1] + up[1] * du + side[1] * ds];
+  const cr = art.crop, sz = def.size;
+  let pos, w, rot = S.an.roll;
   switch (def.anchor) {
-    case 'eyes': pos = [(e1[0] + e2[0]) / 2, (e1[1] + e2[1]) / 2]; w = eyeW * 1.55; break;
-    case 'mustache': { const a = lm(2), b = lm(0), m1 = lm(61), m2 = lm(291); pos = [(a[0] + b[0]) / 2, a[1] * 0.45 + b[1] * 0.55]; w = Math.hypot(m2[0] - m1[0], m2[1] - m1[1]) * 1.3; break; }
-    case 'neck': { const c = lm(152); pos = [c[0] - hd.u[0] * hd.hb * 0.18 * M.M, c[1] - hd.u[1] * hd.hb * 0.18 * M.M]; w = headW * 0.42; break; }
-    case 'side': pos = [headTop[0] + headW * 0.6, headTop[1] + hd.hb * M.M * 0.12]; w = headW * 0.7; break;
-    default: { const k = type === 'halo' ? 0.08 : type === 'crown' ? 0.1 : type === 'partyhat' ? 0.25 : 0.05; pos = [headTop[0] + hd.u[0] * hd.hb * M.M * k * 2, headTop[1] + hd.u[1] * hd.hb * M.M * k * 2]; w = headW * (type === 'partyhat' ? 0.45 : type === 'halo' ? 0.75 : 0.72); }
+    case 'eyes': pos = mid(e1, e2); w = eyeW * (sz || 1.55); break;
+    case 'mustache': { const a = lm(2), b = lm(0); pos = [(a[0] + b[0]) / 2, a[1] * 0.45 + b[1] * 0.55]; w = mouthW * (sz || 1.3); break; }
+    case 'forehead': pos = lm(151); w = eyeW * (sz || 1); break;
+    case 'nose': pos = lm(4); w = eyeW * (sz || 0.35); break;
+    case 'cheek': pos = lm(425); w = eyeW * (sz || 0.45); break;
+    case 'mouth': {
+      const r = m2[0] >= m1[0] ? [m1, m2] : [m2, m1], dir = [(r[1][0] - r[0][0]) / mouthW, (r[1][1] - r[0][1]) / mouthW];
+      w = mouthW * (sz || 1.1); pos = [r[1][0] + dir[0] * w * 0.36, r[1][1] + dir[1] * w * 0.36]; rot = Math.atan2(dir[1], dir[0]) + 0.12; break;
+    }
+    case 'neck': pos = at(lm(152), -headW * ((def.dy || 0) + 0.1), 0); w = headW * (sz || 0.42); break;
+    case 'chest': pos = at(lm(152), -headW * 0.62, headW * 0.22); w = headW * (sz || 0.4); break;
+    case 'hand': pos = at(lm(152), -headW * 0.8, headW * 0.78); w = headW * (sz || 0.5); rot = def.tilt || 0; break;
+    case 'ears': w = headW * (sz || 1.1); pos = at(headTop, -w * 0.27, 0); break;
+    case 'veil': w = headW * (sz || 1.5); pos = at(headTop, -w * 0.58, 0); break;
+    case 'side': pos = [headTop[0] + headW * 0.6, headTop[1] + hd.hb * M.M * 0.12]; w = headW * (sz || 0.7); rot = 0; break;
+    case 'crop': { const f = def.at || [0.5, 0.5]; pos = [cr.x + cr.w * f[0], cr.y + cr.h * f[1]]; w = cr.w * (sz || 0.3); rot = def.tilt || 0; break; }
+    default: {
+      const k = def.lift ?? (type === 'halo' ? 0.08 : type === 'crown' ? 0.1 : type === 'partyhat' ? 0.25 : 0.05);
+      pos = at(headTop, hd.hb * M.M * k * 2, 0); w = headW * (sz || (type === 'partyhat' ? 0.45 : type === 'halo' ? 0.75 : 0.72));
+    }
   }
-  const st = { id: Math.random().toString(36).slice(2), type, ...toUV(pos), s: w / hf.R, r: def.anchor === 'side' ? 0 : S.an.roll, color: null, text: def.text ? 'Coucou la famille !' : undefined };
+  const st = { id: Math.random().toString(36).slice(2), type, ...toUV(pos), s: w / hf.R, r: rot, color: null, text: def.text ? stickerText(def, doc) : undefined };
   // L'accessoire doit rester visible dans le cadrage actuel.
-  const cr = art.crop, m = 0.02 * cr.w;
+  const m = 0.02 * cr.w, ratio = def.ratio || 1;
   const u0 = (cr.x + m - hf.cx) / hf.R, u1 = (cr.x + cr.w - m - hf.cx) / hf.R, v0 = (cr.y + m - hf.cy) / hf.R, v1 = (cr.y + cr.h - m - hf.cy) / hf.R;
-  st.s = Math.min(st.s, (u1 - u0) * 0.9);
-  const hw = st.s / 2, hh = st.s * (def.ratio || 1) / 2;
+  st.s = Math.min(st.s, (u1 - u0) * 0.9, (v1 - v0) * 0.9 / ratio);
+  const hw = st.s / 2, hh = st.s * ratio / 2;
   st.u = clamp(st.u, u0 + hw, Math.max(u0 + hw, u1 - hw)); st.v = clamp(st.v, v0 + hh, Math.max(v0 + hh, v1 - hh));
   doc.stickers.push(st); selStk = st; showStkEdit(); refreshArt(); commit();
 }
@@ -625,10 +645,11 @@ function buildPanels() {
   slider($('#slBrush'), { k: 'size', label: 'Taille du pinceau', min: 0.05, max: 0.4, step: 0.01, fmt: (v) => `${Math.round(v * 100)} %` }, () => brush.size, (v) => { brush.size = v; }, () => {}, () => {}).sync();
   slider($('#slBrush'), { k: 'force', label: 'Force', min: 0.1, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)} %` }, () => brush.force, (v) => { brush.force = v; }, () => {}, () => {}).sync();
   // Accessoires
-  Object.entries(STICKERS).forEach(([k, def]) => {
-    const b = document.createElement('button'); b.setAttribute('aria-label', def.name); b.title = def.name;
-    b.appendChild(stickerIcon(k, 40)); b.onclick = () => addSticker(k); $('#stkGrid').appendChild(b);
+  CATS.forEach((c) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.textContent = c.name; b.dataset.k = c.k; b.setAttribute('role', 'tab');
+    b.onclick = () => { stkCat = c.k; fillStkGrid(); }; $('#stkCats').appendChild(b);
   });
+  fillStkGrid();
   stkSl.push(slider($('#slStk'), { k: 'ssize', label: 'Taille', min: 0.03, max: 2, step: 0.005, fmt: (v) => `${Math.round(v * 100)}` }, () => selStk ? selStk.s : 0.3, (v) => { if (selStk) selStk.s = v; }, liqRefresh, commit));
   stkSl.push(slider($('#slStk'), { k: 'srot', label: 'Rotation', min: -3.14, max: 3.14, step: 0.01, fmt: (v) => `${Math.round(v * 180 / Math.PI)}°` }, () => selStk ? selStk.r : 0, (v) => { if (selStk) selStk.r = v; }, liqRefresh, commit));
   STK_COLORS.forEach((c) => {
@@ -663,6 +684,17 @@ function buildPanels() {
   $$('[data-dice]').forEach((b) => { b.onclick = () => { const k = b.dataset.dice; doc.texts[k] = makeText(k, doc, Math.floor(Math.random() * 997)); doc.edited[k] = false; syncTexts(); drawStage(); commit(); }; });
 }
 const stkSl = [], frameThumbs = [];
+let stkCat = 'fete';
+function fillStkGrid() {
+  $$('#stkCats .chip').forEach((b) => { b.classList.toggle('on', b.dataset.k === stkCat); b.setAttribute('aria-selected', b.dataset.k === stkCat); });
+  const grid = $('#stkGrid');
+  grid.replaceChildren();
+  for (const [k, def] of Object.entries(STICKERS)) {
+    if (def.cat !== stkCat) continue;
+    const b = document.createElement('button'); b.setAttribute('aria-label', def.name); b.title = def.name;
+    b.appendChild(stickerIcon(k, 40)); b.onclick = () => addSticker(k); grid.appendChild(b);
+  }
+}
 function drawFrameThumbs() {
   phArt = phArt || placeholderArt();
   const texts = { title: 'Cousin', subtitle: 'Huile sur toile', reason: 'Fou rire', reward: '1 000 bisous', mag: 'COUSINS', lines: ['Exclusif', 'Il dit tout'] };
@@ -686,8 +718,9 @@ function showStkEdit() {
   $('#stkEdit').hidden = !on; $('#stkTools').hidden = !on;
   if (!on) return;
   syncStkSliders();
-  $('#stkTextField').hidden = !STICKERS[selStk.type].text;
-  if (STICKERS[selStk.type].text) $('#stkText').value = selStk.text || '';
+  const def = STICKERS[selStk.type];
+  $('#stkTextField').hidden = !def.text;
+  if (def.text) { $('#stkText').value = selStk.text || ''; $('#stkTextLabel').textContent = def.textLabel || 'Texte'; }
 }
 function syncTexts() {
   const t = doc.texts;
@@ -824,7 +857,7 @@ $('#btnGallery').onclick = async () => { const n = await fillGallery($('#gal'));
 // ---------- Démarrage ----------
 buildPanels();
 setTab('welcome');
-fontsReady.then(() => { drawStage(); drawFrameThumbs(); });
+fontsReady.then(() => { drawStage(); drawFrameThumbs(); fillStkGrid(); });
 drawFrameThumbs();
 fillGallery($('#recent'), 6);
 setTimeout(() => { loadModels().catch(() => {}); }, 700);

@@ -1,6 +1,6 @@
 // Accessoires vectoriels, dessinés dans une boîte unité centrée (largeur 1).
-const gold = (ctx, y0, y1) => { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#fff2a8'); g.addColorStop(0.45, '#f2b827'); g.addColorStop(1, '#a5640c'); return g; };
-const outline = (ctx, w = 0.025) => { ctx.lineWidth = w; ctx.strokeStyle = 'rgba(40,20,10,0.85)'; ctx.lineJoin = 'round'; ctx.stroke(); };
+import { gold, outline, drawBubble, THEMED, CATS } from './stickers-themes.js';
+export { CATS };
 
 export const STICKERS = {
   crown: { name: 'Couronne', ratio: 0.62, anchor: 'top', draw(ctx) {
@@ -79,25 +79,13 @@ export const STICKERS = {
     };
     star(-0.3, 0.1, 0.2); star(0.12, -0.22, 0.27); star(0.36, 0.22, 0.14); star(-0.05, 0.32, 0.1);
   } },
-  bubble: { name: 'Bulle', ratio: 0.62, anchor: 'side', text: true, draw(ctx, s) {
-    ctx.beginPath(); ctx.ellipse(0, -0.05, 0.5, 0.25, 0, 0, 7);
-    ctx.moveTo(-0.18, 0.15); ctx.lineTo(-0.34, 0.32); ctx.lineTo(-0.05, 0.19);
-    ctx.fillStyle = '#fff'; ctx.fill(); outline(ctx, 0.022);
-    ctx.beginPath(); ctx.ellipse(0, -0.05, 0.48, 0.23, 0, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
-    const t = (s.text || 'Coucou la famille !').trim();
-    ctx.fillStyle = '#1d1416'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    let size = 0.11; ctx.font = `800 ${size}px Fraunces, Georgia, serif`;
-    const words = t.split(/\s+/); let lines = [t];
-    for (let tries = 0; tries < 12; tries++) {
-      lines = []; let cur = '';
-      for (const w of words) { const n = cur ? cur + ' ' + w : w; if (ctx.measureText(n).width > 0.78 && cur) { lines.push(cur); cur = w; } else cur = n; }
-      if (cur) lines.push(cur);
-      if (lines.length * size * 1.1 <= 0.36 && lines.every((l) => ctx.measureText(l).width <= 0.84)) break;
-      size *= 0.88; ctx.font = `800 ${size}px Fraunces, Georgia, serif`;
-    }
-    lines.forEach((l, i) => ctx.fillText(l, 0, -0.05 + (i - (lines.length - 1) / 2) * size * 1.1));
-  } },
+  bubble: { name: 'Bulle', ratio: 0.62, anchor: 'side', text: true, defText: 'Coucou la famille !', textLabel: 'Texte de la bulle', draw(ctx, s) { drawBubble(ctx, s.text || 'Coucou la famille !'); } },
 };
+for (const def of Object.values(STICKERS)) def.cat = 'fete';
+Object.assign(STICKERS, THEMED);
+
+// Texte par défaut d'un accessoire (peut dépendre du prénom).
+export function stickerText(def, d) { return typeof def.defText === 'function' ? def.defText(d || {}) : def.defText || ''; }
 
 export function drawSticker(ctx, st, W) {
   const def = STICKERS[st.type]; if (!def) return;
@@ -110,9 +98,11 @@ export function drawSticker(ctx, st, W) {
 }
 
 // Icône d'aperçu pour la palette (canvas 2D).
-export function stickerIcon(type, px = 56) {
-  const c = document.createElement('canvas'); c.width = c.height = px * 2;
-  const g = c.getContext('2d'); g.translate(px, px); g.scale(px * 1.6, px * 1.6);
-  STICKERS[type].draw(g, { text: 'Hé !' });
+export function stickerIcon(type, px = 56, c = document.createElement('canvas')) {
+  const def = STICKERS[type];
+  c.width = c.height = px * 2;
+  const g = c.getContext('2d'), k = px * Math.min(1.6, 1.75 / Math.max(1, def.ratio || 1));
+  g.translate(px, px); g.scale(k, k);
+  def.draw(g, { text: def.iconText || (typeof def.defText === 'string' ? def.defText : 'Hé !') });
   return c;
 }

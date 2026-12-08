@@ -132,3 +132,7 @@ dialog h2{margin:0 0 6px;font:800 24px/1.1 Fraunces,Georgia,serif}
 @media (max-width:380px){.tabs span{font-size:11px}.brand span{font-size:19px}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}.toast{transition:none}}
 .card canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;border-radius:9px}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px 10px;padding:2px 16px 4px;scroll-snap-type:x proximity}
+.chips.scroll::-webkit-scrollbar{display:none}
+.chips.scroll .chip{flex:none;scroll-snap-align:start}
+@media (min-width:900px){.chips.scroll{flex-wrap:wrap;overflow:visible;margin:0 0 10px;padding:0}}

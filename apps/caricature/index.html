@@ -103,12 +103,13 @@
   </div>
 
   <div class="panel" data-panel="accessoires" hidden>
-    <p class="hint">Touche un accessoire pour l'ajouter, puis déplace-le au doigt. Deux doigts pour tourner et agrandir.</p>
+    <p class="hint">Choisis un thème et touche un accessoire. Un doigt pour le déplacer, deux pour tourner et agrandir.</p>
+    <div class="chips scroll" id="stkCats" role="tablist" aria-label="Thèmes"></div>
     <div class="stk-grid" id="stkGrid"></div>
     <div id="stkEdit" hidden>
       <h3>Accessoire choisi</h3>
       <div class="sliders" id="slStk"></div>
-      <div class="field" id="stkTextField" hidden><label for="stkText">Texte de la bulle</label><input id="stkText" maxlength="60" autocomplete="off"></div>
+      <div class="field" id="stkTextField" hidden><label for="stkText" id="stkTextLabel">Texte</label><input id="stkText" maxlength="60" autocomplete="off"></div>
       <div class="swatches" id="stkColors"></div>
     </div>
     <button class="ghost wide" id="btnStkClear">Enlever tous les accessoires</button>
